@@ -378,7 +378,7 @@ class Escena:
 
     def lente(self, dist):
         """Abertura relativa: de cerca el satélite (30 px por grado) ya se ve suave, así que el desenfoque baja."""
-        return min(1.0, max(0.35, (dist - 4.0) / 22.0))
+        return min(1.0, max(0.0, (dist - 12.0) / 24.0))  # de cerca casi sin desenfoque de lente: ya se ve suave
 
     def _visibles(self, M):
         clip = self.esquinas @ M.T  # (parches, 8, 4)

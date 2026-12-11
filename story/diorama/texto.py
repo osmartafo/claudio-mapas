@@ -223,13 +223,13 @@ class Capa:
             if not (g[0]["t0"] - 0.05 <= t < fin):
                 continue
             ps = [w["p"].strip("¿?¡!,.:;…").replace("...", "") for w in g]
-            tam = 60 * self.k
+            tam = 80 * self.k  # en teléfono el subtítulo tiene que leerse sin esfuerzo
             while True:
                 f = fnt("HelveticaNowDisplay-Bold", tam)
                 esp = tam * 0.27
                 anchos = [sum(f.getlength(c) for c in p) - 0.02 * tam * max(0, len(p) - 1) for p in ps]
                 total = sum(anchos) + esp * (len(ps) - 1)
-                if total <= 900 * self.k or tam <= 40:
+                if total <= 960 * self.k or tam <= 52 * self.k:
                     break
                 tam -= 2
             x = self.W / 2 - total / 2
@@ -338,5 +338,6 @@ class Capa:
         self._textos(base, t)
         self._subs(base, t)
         base = self._final(base, t)
-        self._barras(base, t)
+        if os.environ.get("STORY_BARRAS") == "1":  # sin franjas negras por omisión, como el prototipo aprobado
+            self._barras(base, t)
         return base

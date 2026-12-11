@@ -435,6 +435,20 @@ class TestMapas(Base):
         self.assertEqual(len(ia.llamadas), 3)
         self.revisar_spec_mapa(spec)
 
+    def test_escenas_sin_desde_o_con_numero_no_tumban_el_guion(self):  # error #8
+        esc = escenas_mapa()
+        esc[3].pop("desde", None)
+        esc[4]["desde"] = 1859
+        esc[5]["zonas"] = [{"zona": "BLZ", "desde": 7}, "no es dict"]
+        ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
+                               direccion=[r_json({"territorios": TERRITORIO, "escenas": esc})]))
+        spec = guionista.escribir(self.TEMA)
+        self.assertEqual(len(ia.llamadas), 3)
+        for e in spec["escenas"][1:]:
+            self.assertIsInstance(e["desde"], str)
+            self.assertTrue(e["desde"].strip())
+        self.revisar_spec_mapa(spec)
+
     def test_cifra_con_numero_sin_llamada(self):
         con_numero = dict(GUION_MAPA_JSON, guion=GUION_MAPA.replace("mil ochocientos cincuenta y nueve", "1859"))
         ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(con_numero)],

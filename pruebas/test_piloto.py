@@ -128,8 +128,18 @@ class Uno(Base):
             correr(bot.piloto_uno(self.app, 111))
         self.assertNotIn("yt", self.publicados)
 
+    def guion_pagado(self, tema):
+        """Deja un spec.json del tema, como si el guion ya se hubiera pagado en el primer intento."""
+        import json
+        from story import fabrica
+        carpeta = os.path.join(fabrica.SALIDA, fabrica.nombre_carpeta(tema))
+        os.makedirs(carpeta, exist_ok=True)
+        json.dump({"tema": tema}, open(os.path.join(carpeta, "spec.json"), "w"))
+
     def test_si_el_video_falla_dos_veces_avisa_y_no_publica(self):
+        # el segundo intento solo se hace cuando ya hay un guion pagado que reusar (error #10)
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        self.guion_pagado("¿Por qué bostezamos?")
         with mock.patch.object(bot, "hacer_video", side_effect=RuntimeError("ffmpeg falló")) as hv, self.assertLogs(level="ERROR"):
             correr(bot.piloto_uno(self.app, 111))
         self.assertEqual(hv.call_count, 2)
@@ -137,7 +147,28 @@ class Uno(Base):
         self.assertEqual(self.publicados, [])
         self.assertFalse(bot.cola.locked())
 
-    @unittest.expectedFailure  # error #10
+    def test_video_con_fallas_graves_no_se_publica_y_avisa(self):  # error #7
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer), \
+                mock.patch.object(bot, "fallas_graves", return_value=["no tiene audio"]), self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(self.publicados, [])
+        videos = [c for t, _, c, _ in self.app.bot.enviados if t == "video"]
+        self.assertEqual(len(videos), 1, "el dueño recibe el video para revisarlo")
+        self.assertIn("⚠️", videos[0])
+
+    def test_video_trabado_libera_la_cola_y_no_reintenta(self):  # error #6
+        import time as _t
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        self.guion_pagado("¿Por qué bostezamos?")
+        with mock.patch.object(bot, "LIMITE_VIDEO", 0.2), \
+                mock.patch.object(bot, "hacer_video", side_effect=lambda *a: _t.sleep(1)) as hv, self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(hv.call_count, 1)
+        self.assertFalse(bot.cola.locked())
+        self.assertEqual(self.publicados, [])
+
+    # error #10
     def test_si_falla_el_guion_no_se_paga_dos_veces(self):
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
         with mock.patch.object(guionista, "escribir_curiosidad", side_effect=ValueError("El director no armó suficientes escenas")) as cur, \

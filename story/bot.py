@@ -9,12 +9,13 @@ from telegram import (Update, InlineKeyboardButton as Boton, InlineKeyboardMarku
 from telegram.constants import ParseMode, ChatAction
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
 
-from .fabrica import hacer_video, modo_de
+from .fabrica import hacer_video, modo_de, fallas_graves, _previa
 from . import generos
 from . import guionista, youtube, facebook, charla, ajustes, monitor, estilos, looks, tiktok, marca
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)  # no imprimir el token del bot en los registros
+monitor.instalar_filtro()  # ni los de Meta, YouTube o TikTok que traen los errores de red
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BANNER = f"{RAIZ}/assets/bot/bienvenida.jpg"
@@ -36,6 +37,7 @@ cola = asyncio.Lock()
 estado = {"ahora": None, "inicio": 0.0, "en_fila": 0}
 formato = {}          # chat_id -> "vertical" | "horizontal"
 ideas_guardadas = {}  # id -> tema
+ideas_modo = {}       # id -> tipo elegido en el menú (para los temas que escribiste tras abrirlo)
 # los videos hechos se guardan en el disco permanente para que sus botones sigan sirviendo tras una actualización
 _HECHOS = "/data/hechos.json" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "hechos.json")
 
@@ -58,7 +60,31 @@ def _guardar_hechos():
         logging.exception("guardar hechos")
 
 
+def _ruta_publicados():
+    return os.path.join(os.path.dirname(_HECHOS), "publicados.json")
+
+
+def _cargar_publicados():
+    try:
+        return {k: dict(v) for k, v in json.load(open(_ruta_publicados())).items()}
+    except Exception:
+        return {}
+
+
+def _anotar_publicado(video, destino, liga):
+    """Guarda dónde quedó publicado cada video (por su archivo), para que un segundo toque no lo vuelva a subir."""
+    publicados.setdefault(video, {})[destino] = liga
+    try:
+        ultimos = dict(list(publicados.items())[-100:])
+        json.dump(ultimos, open(_ruta_publicados(), "w"), ensure_ascii=False)
+    except Exception:
+        logging.exception("guardar publicados")
+
+
 hechos = _cargar_hechos()  # id -> (video, texto, tema, horizontal)
+publicados = _cargar_publicados()  # ruta del video -> {"yt": liga, "fb": liga, ...}
+_subiendo = set()                  # (video, destino) que se están publicando ahora mismo
+_tocados = set()                   # botones que gastan (idea, otra versión) y ya se tocaron
 contador = {"idea": 0, "video": max(hechos, default=0)}
 
 # botones del teclado de abajo
@@ -91,8 +117,13 @@ def es_horizontal(chat_id):
     return formato.get(chat_id) == "horizontal"
 
 
+def limpio(err):
+    """Texto de un error sin llaves ni tokens, para el chat."""
+    return monitor.limpiar(err)
+
+
 def explica(err):
-    t = str(err)
+    t = limpio(err)
     if "credit balance is too low" in t:
         return "💳 Tu cuenta de Claude API se quedó sin saldo. Recarga en platform.claude.com, en Billing."
     if "authentication" in t.lower() or "invalid x-api-key" in t.lower():
@@ -274,6 +305,7 @@ async def reintentar_instagram(app, chat, video, texto):
         try:
             ya = await asyncio.to_thread(facebook.ya_publicado, facebook.instagram_id(), facebook._token(), texto, time.time() - espera - 900)
             liga = ya or await asyncio.to_thread(facebook.publicar_instagram, video, texto)
+            _anotar_publicado(video, "ig", liga)
             await app.bot.send_message(chat, f'✅ 📸 <b>Ya quedó en Instagram</b>\n<a href="{e(liga)}">{e(liga)}</a>',
                                        parse_mode=ParseMode.HTML, disable_web_page_preview=True)
             return
@@ -288,6 +320,15 @@ async def publicar_en(destinos, video, texto, yt_publico=False, chat=None, app=N
     lineas, ligas = [], []
     for d in destinos:
         nombre = NOMBRES_DESTINO[d]
+        ya = publicados.get(video, {}).get(d)
+        if ya:  # doble toque o botón de ayer: se responde con la liga, no se publica otra vez
+            lineas.append(f'✅ {nombre} (ya estaba publicado)\n<a href="{e(ya)}">{e(ya)}</a>')
+            ligas.append((f"Ver en {nombre}", ya))
+            continue
+        if (video, d) in _subiendo:
+            lineas.append(f"⏳ {nombre}\nYa se está publicando, te aviso al terminar.")
+            continue
+        _subiendo.add((video, d))
         try:
             if d == "fb":
                 liga = await asyncio.to_thread(facebook.publicar_reel, video, texto)
@@ -304,11 +345,14 @@ async def publicar_en(destinos, video, texto, yt_publico=False, chat=None, app=N
                 liga = await asyncio.to_thread(tiktok.subir, video, texto)
             else:
                 liga = await asyncio.to_thread(youtube.subir, video, texto, "public" if yt_publico else None)
+            _anotar_publicado(video, d, liga)
             lineas.append(f'✅ {nombre}\n<a href="{e(liga)}">{e(liga)}</a>')
             ligas.append((f"Ver en {nombre}", liga))
         except Exception as err:
             logging.exception(f"publicar {d}")
-            lineas.append(f"❌ {nombre}\n<code>{e(str(err)[:300])}</code>")
+            lineas.append(f"❌ {nombre}\n<code>{e(limpio(err)[:300])}</code>")
+        finally:
+            _subiendo.discard((video, d))
     return lineas, ligas
 
 
@@ -373,11 +417,16 @@ async def piloto_uno(app: Application, chat):
         monitor.estado_bot["ahora"] = tema
         try:
             try:
-                video, texto = await asyncio.to_thread(hacer_video, tema, False, lambda *a: None, True, ajustes.estilo(chat))
+                video, texto = await hacer_con_limite(tema, False, lambda *a: None, True, ajustes.estilo(chat))
+            except VideoTrabado:
+                raise  # el hilo trabado sigue vivo: otro intento correría junto a él
             except Exception:
-                # un segundo intento reusa el guion y la voz ya pagados (nuevo=False), así una falla no se cobra doble
+                # el segundo intento solo tiene sentido si ya quedó un guion pagado (spec.json): reusa guion y voz
+                # (nuevo=False). Si lo que falló fue el guion, repetirlo sería cobrarlo dos veces.
+                if not _previa(tema):
+                    raise
                 logging.exception("piloto video, reintento")
-                video, texto = await asyncio.to_thread(hacer_video, tema, False, lambda *a: None, False, ajustes.estilo(chat))
+                video, texto = await hacer_con_limite(tema, False, lambda *a: None, False, ajustes.estilo(chat))
         except Exception as err:
             logging.exception("piloto video")
             await aviso.edit_text(f"🤖 <b>{e(tema)}</b>\n\n{explica(err)}", parse_mode=ParseMode.HTML)
@@ -389,6 +438,20 @@ async def piloto_uno(app: Application, chat):
     n = contador["video"]
     hechos[n] = (video, texto, tema, False)
     _guardar_hechos()
+    graves = fallas_graves(video)
+    if graves:  # un video negro, mudo o cortado no se publica solo: se le manda al dueño con sus botones
+        logging.error(f"piloto: no publico {tema!r}, falló la revisión: {'; '.join(graves)}")
+        await aviso.edit_text(f"🤖 <b>{e(tema)}</b>\n\n⚠️ No lo publiqué: la revisión automática encontró "
+                              f"<b>{e('; '.join(graves))}</b>. Revísalo abajo y publícalo con los botones si está bien.",
+                              parse_mode=ParseMode.HTML)
+        try:
+            envio = await asyncio.to_thread(copia_telegram, video)
+            with open(envio, "rb") as f:
+                await app.bot.send_video(chat, f, caption=f"🤖 ⚠️ <b>{e(texto.partition(chr(10))[0])}</b>", parse_mode=ParseMode.HTML,
+                                         supports_streaming=True, reply_markup=botones_video(n), read_timeout=600, write_timeout=600)
+        except Exception:
+            logging.exception("piloto: mandar video con fallas")
+        return
     destinos = [d for d in ("fb", "ig", "yt", "tt") if p["destinos"].get(d) and destino_listo(d)]
     hoy = time.strftime("%Y-%m-%d")
     if "yt" in destinos:
@@ -411,6 +474,22 @@ async def piloto_uno(app: Application, chat):
         await aviso.delete()
     except Exception:
         pass
+
+
+class VideoTrabado(RuntimeError):
+    """hacer_video pasó su tiempo límite. Su hilo no se puede matar, pero la cola se libera y se avisa."""
+
+
+LIMITE_VIDEO = float(os.environ.get("STORY_LIMITE_VIDEO_MIN", "60")) * 60
+
+
+async def hacer_con_limite(*args):
+    """hacer_video en un hilo, con tiempo límite total, para que un render trabado no deje la cola tomada para siempre."""
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(hacer_video, *args), LIMITE_VIDEO)
+    except asyncio.TimeoutError:
+        raise VideoTrabado(f"El video tardó más de {LIMITE_VIDEO / 60:.0f} minutos y lo detuve. "
+                           "Puede ser una escena 3D trabada; intenta de nuevo o con otro tema.") from None
 
 
 # ---------------- pantallas ----------------
@@ -514,6 +593,17 @@ def pedido_ideas(extra=""):
             "Prohibido repetir o parafrasear cualquiera de estas, ya se usaron: " + "; ".join(vistas))
 
 
+PENDIENTE_SEG = 120  # tras abrir el menú de un tipo, cuánto tiempo el siguiente texto se toma como "tu idea"
+
+
+def _olvidar_pendiente(ctx):
+    """Saca el tipo pendiente del menú (si no venció). Cualquier botón o comando lo olvida."""
+    p = ctx.chat_data.pop("modo_pendiente", None) if getattr(ctx, "chat_data", None) is not None else None
+    if isinstance(p, dict):
+        return p.get("modo") if p.get("hasta", 0) >= time.time() else None
+    return None
+
+
 async def menu_tipo(update: Update, ctx: ContextTypes.DEFAULT_TYPE, modo: str):
     """Elegiste un tipo de video: te propongo tres temas de ese tipo, uno al azar, o escribes tu idea."""
     import random
@@ -527,7 +617,7 @@ async def menu_tipo(update: Update, ctx: ContextTypes.DEFAULT_TYPE, modo: str):
     libres = [x for x in banco if x not in usados] or list(banco)
     ideas = random.sample(libres, min(3, len(libres)))
     if ctx.chat_data is not None:
-        ctx.chat_data["modo_pendiente"] = modo
+        ctx.chat_data["modo_pendiente"] = {"modo": modo, "hasta": time.time() + PENDIENTE_SEG}
     filas = []
     for tema in ideas:
         contador["idea"] += 1
@@ -614,13 +704,18 @@ async def texto_libre(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if t in ("🎨 Estilo y narrador",):  # botón del teclado anterior
         await menu_estilo(update, ctx)
         return
-    pendiente = ctx.chat_data.pop("modo_pendiente", None) if ctx.chat_data is not None else None
-    if pendiente and t not in (B_IDEAS, B_NUEVO, B_FORMATO, B_ESTILO, B_PILOTO, B_ESTADO, B_AYUDA) and len(t) > 3:
-        chat = update.effective_chat.id
-        forzar = dict(ajustes.estilo(chat), modo=pendiente)
+    pendiente = _olvidar_pendiente(ctx)
+    if pendiente and t not in (B_IDEAS, B_NUEVO, B_FORMATO, B_ESTILO, B_PILOTO, B_ESTADO, B_AYUDA) and len(t) > 3 \
+            and not tiktok.parece_respuesta(t) and not youtube.parece_respuesta(t) and pendiente in NOMBRE_TIPO:
+        # no se paga un video por cualquier texto: se pide confirmar con un botón
         tema = t if pendiente not in ("terror", "amor") else f"Corto de {pendiente}: {t}"
-        await update.message.reply_text(f"👌 Va, {NOMBRE_TIPO[pendiente]} sobre <b>{e(t)}</b>", parse_mode=ParseMode.HTML)
-        asyncio.create_task(producir(update, ctx, tema, es_horizontal(chat) and pendiente in ("curiosidades", "mapas"), forzar=forzar))
+        contador["idea"] += 1
+        ideas_guardadas[contador["idea"]] = tema
+        ideas_modo[contador["idea"]] = pendiente
+        await update.message.reply_text(
+            f"¿Hago un {NOMBRE_TIPO[pendiente]} sobre <b>{e(t)}</b>?\n<i>Si no, escríbeme lo que quieras y seguimos platicando.</i>",
+            parse_mode=ParseMode.HTML,
+            reply_markup=Botones([[Boton(f"🎬 Hacer video sobre {t[:40]}", callback_data=f"idea:{contador['idea']}")]]))
         return
     if t == B_IDEAS:
         await dar_ideas(update, ctx)
@@ -643,7 +738,7 @@ async def texto_libre(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                             parse_mode=ParseMode.HTML)
         except Exception as err:
             logging.exception("tiktok")
-            await update.message.reply_text(f"❌ No pude conectar TikTok\n<code>{e(str(err)[:300])}</code>", parse_mode=ParseMode.HTML)
+            await update.message.reply_text(f"❌ No pude conectar TikTok\n<code>{e(limpio(err)[:300])}</code>", parse_mode=ParseMode.HTML)
     elif youtube.parece_respuesta(t):
         try:
             nombre = await asyncio.to_thread(youtube.conectar, t)
@@ -651,7 +746,7 @@ async def texto_libre(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                             parse_mode=ParseMode.HTML)
         except Exception as err:
             logging.exception("youtube")
-            await update.message.reply_text(f"❌ No pude conectar YouTube\n<code>{e(str(err)[:300])}</code>", parse_mode=ParseMode.HTML)
+            await update.message.reply_text(f"❌ No pude conectar YouTube\n<code>{e(limpio(err)[:300])}</code>", parse_mode=ParseMode.HTML)
     else:
         await platicar(update, ctx, t)
 
@@ -710,7 +805,7 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
             asyncio.run_coroutine_threadsafe(tarjeta.edit_text(nuevo, parse_mode=ParseMode.HTML), loop)
 
         try:
-            video, texto = await asyncio.to_thread(hacer_video, tema, horizontal, aviso, nuevo, forzar)
+            video, texto = await hacer_con_limite(tema, horizontal, aviso, nuevo, forzar)
             ajustes.anotar_tema(tema)
             contador["video"] += 1
             n = contador["video"]
@@ -722,6 +817,9 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
                                     parse_mode=ParseMode.HTML)
             titulo, _, resto = texto.partition("\n")
             caption = f"<b>{e(titulo)}</b>\n\n{e(resto.strip()[:850])}"
+            graves = fallas_graves(video)
+            if graves:  # el piloto no lo publicaría: aquí se avisa para que lo revises antes de tocar Publicar
+                caption = f"⚠️ <b>Revísalo antes de publicar:</b> {e('; '.join(graves))}\n\n" + caption
             await ctx.bot.send_chat_action(msg.chat_id, ChatAction.UPLOAD_VIDEO)
             envio = await asyncio.to_thread(copia_telegram, video)
             with open(envio, "rb") as f:
@@ -759,21 +857,25 @@ def copia_telegram(video, limite=48 * 1024 * 1024):
 
 
 async def cmd_video(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await producir(update, ctx, " ".join(ctx.args), es_horizontal(update.effective_chat.id))
 
 
 async def cmd_horizontal(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await producir(update, ctx, " ".join(ctx.args), True)
 
 
 async def cmd_ideas(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await dar_ideas(update, ctx)
 
 
 async def cmd_formato(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await elegir_formato(update, ctx)
 
@@ -786,6 +888,14 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     accion, _, valor = q.data.partition(":")
     chat = update.effective_chat.id
+    _olvidar_pendiente(ctx)  # tocar cualquier botón cierra el "escríbeme tu idea" del menú de tipo
+
+    if accion in ("idea", "otra"):  # botones que gastan: un segundo toque no paga otro video
+        if q.data in _tocados:
+            await q.answer("Ya lo pedí, va en camino 👌")
+            return
+        if accion == "otra" or ideas_guardadas.get(int(valor)):
+            _tocados.add(q.data)
 
     if accion == "idea":
         tema = ideas_guardadas.get(int(valor))
@@ -796,8 +906,12 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                                               Boton("✍️ Mi propio tema", callback_data="propio")]]))
             return
         await q.answer("🎬 ¡Va!")
-        if tema:
-            await q.message.reply_text(f"👌 Elegiste <b>{e(tema)}</b>", parse_mode=ParseMode.HTML)
+        modo = ideas_modo.pop(int(valor), None)
+        await q.message.reply_text(f"👌 Elegiste <b>{e(tema)}</b>", parse_mode=ParseMode.HTML)
+        if modo:
+            forzar = dict(ajustes.estilo(chat), modo=modo)
+            asyncio.create_task(producir(update, ctx, tema, es_horizontal(chat) and modo in ("curiosidades", "mapas"), forzar=forzar))
+        else:
             asyncio.create_task(producir(update, ctx, tema, es_horizontal(chat)))
     elif accion == "tipo":
         await q.answer()
@@ -883,9 +997,19 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ajustes.fijar_piloto(yt_publico=not p["yt_publico"], chat=chat)
             await q.answer("Listo")
         elif partes[0] == "ya":
+            if estado.get("piloto_ya"):
+                await q.answer("🎬 Ya hay uno en camino")
+                return
             ajustes.fijar_piloto(chat=chat)
             await q.answer("🎬 Empiezo uno")
-            asyncio.create_task(piloto_uno(ctx.application, chat))
+            estado["piloto_ya"] = True
+
+            async def uno():
+                try:
+                    await piloto_uno(ctx.application, chat)
+                finally:
+                    estado["piloto_ya"] = False
+            asyncio.create_task(uno())
             return
         try:
             await q.edit_message_text(texto_piloto(), parse_mode=ParseMode.HTML, reply_markup=botones_piloto())
@@ -914,9 +1038,20 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.message.reply_text("🔄 Ese video es de antes de una actualización. Pídelo de nuevo.")
             return
         video, texto, _, _ = hechos[n]
+        ya = publicados.get(video, {}).get("yt")
+        if ya:
+            await q.message.reply_text(f'✅ ▶️ Ese video ya está en YouTube\n<a href="{e(ya)}">{e(ya)}</a>',
+                                       parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+            return
+        if (video, "yt") in _subiendo:
+            await q.message.reply_text("⏳ Ya lo estoy subiendo a YouTube, te aviso al terminar.")
+            return
+        _subiendo.add((video, "yt"))
         aviso = await q.message.reply_text("▶️ Subiendo a YouTube…")
         try:
             liga = await asyncio.to_thread(youtube.subir, video, texto)
+            _anotar_publicado(video, "yt", liga)
+            ajustes.contar_hoy("yt", time.strftime("%Y-%m-%d"))  # la subida manual también gasta la cuota diaria
             privado = os.environ.get("YOUTUBE_PRIVACIDAD", "private") != "public"
             nota = "\n<i>Quedó en privado. Revísalo en YouTube Studio y hazlo público cuando quieras.</i>" if privado else ""
             await aviso.edit_text(f'📍 <b>Dónde quedó publicado</b>\n\n✅ ▶️ YouTube\n<a href="{e(liga)}">{e(liga)}</a>{nota}',
@@ -924,7 +1059,9 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                   reply_markup=Botones([[Boton("Ver en ▶️ YouTube", url=liga)]]))
         except Exception as err:
             logging.exception("yt")
-            await aviso.edit_text(f"❌ ▶️ YouTube\n<code>{e(str(err)[:300])}</code>", parse_mode=ParseMode.HTML)
+            await aviso.edit_text(f"❌ ▶️ YouTube\n<code>{e(limpio(err)[:300])}</code>", parse_mode=ParseMode.HTML)
+        finally:
+            _subiendo.discard((video, "yt"))
     elif accion in ("fb", "ig", "meta", "tt"):
         await q.answer("🚀 Publicando…")
         n = int(valor)
@@ -944,6 +1081,7 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_youtube(update, ctx):
+    _olvidar_pendiente(ctx)
     if not autorizado(update):
         return
     if not youtube.tiene_cliente():
@@ -1098,6 +1236,7 @@ async def cmd_auditar(update, ctx):
 
 
 async def cmd_tiktok(update, ctx):
+    _olvidar_pendiente(ctx)
     if not autorizado(update):
         return
     if not tiktok.tiene_cliente():
@@ -1111,11 +1250,13 @@ async def cmd_tiktok(update, ctx):
 
 
 async def cmd_estilo(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await menu_estilo(update, ctx)
 
 
 async def cmd_piloto(update, ctx):
+    _olvidar_pendiente(ctx)
     if autorizado(update):
         await menu_piloto(update, ctx)
 

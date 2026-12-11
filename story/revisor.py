@@ -149,7 +149,7 @@ class _Texto:
 
 def _ubicar(texto, desde, previo):
     """Posición donde empieza "desde" a partir de previo; si no está tal cual, la ventana más parecida."""
-    obj = [_n(w) for w in (desde or "").split() if _n(w)]
+    obj = [_n(w) for w in str(desde if isinstance(desde, (str, int, float)) else "").split() if _n(w)]
     if not obj:
         return None, False
     i = _buscar(texto.norm, obj, previo)
@@ -271,7 +271,7 @@ def revisar_escenas(escenas, guion, modo="mapas", territorios=None, claves_geo=N
                 quitadas += 1
                 rep["reparado"].append(f"escena {idx + 1} quitada, no hay frase única para su corte")
                 continue
-            if not exacta or _n(ancla) != _n(e.get("desde", "")):
+            if not exacta or _n(ancla) != _n(str(e.get("desde") or "")):
                 rep["reparado"].append(f"desde de la escena {idx + 1} ajustado a {ancla!r}")
             e["desde"] = ancla
         salida.append(e)
@@ -288,7 +288,7 @@ def revisar_escenas(escenas, guion, modo="mapas", territorios=None, claves_geo=N
                     continue
                 x = {k: v for k, v in x.items() if v is not None}
                 if x.get("desde"):
-                    obj = [_n(w) for w in x["desde"].split() if _n(w)]
+                    obj = [_n(w) for w in str(x["desde"]).split() if _n(w)]
                     j = _buscar(texto.norm, obj, ini)
                     if j is None or j >= sig:
                         x.pop("desde")
@@ -328,7 +328,7 @@ def revisar_escenas(escenas, guion, modo="mapas", territorios=None, claves_geo=N
             b = e["broll"] = {"motivo": b}
         if isinstance(b, dict):
             if b.get("desde"):
-                j = _buscar(texto.norm, [_n(w) for w in b["desde"].split() if _n(w)], ini)
+                j = _buscar(texto.norm, [_n(w) for w in str(b["desde"]).split() if _n(w)], ini)
                 if j is None or j >= sig:
                     b.pop("desde")
             if _n(b.get("motivo")) not in MOTIVOS:

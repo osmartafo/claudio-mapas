@@ -46,6 +46,14 @@ class Facebook(ConMeta):
         with mock.patch.dict(os.environ, {"FACEBOOK_PAGE_TOKEN": "", "OTRO_NOMBRE": TOKEN}):
             self.assertTrue(facebook.configurado())
 
+    def test_los_get_no_llevan_el_token_en_la_url(self):  # error #4
+        http = HTTPFalso([("get", "/v21.0/pag", Resp(200, {"access_token": "EAApagina"}))]).instalar(self)
+        facebook._token()
+        for m, u, k in http.llamadas:
+            if m == "get":
+                self.assertNotIn("access_token", k.get("params") or {})
+                self.assertTrue(k["headers"]["Authorization"].startswith("Bearer "))
+
     @unittest.expectedFailure  # error #20
     def test_un_fallo_de_red_al_canjear_el_token_no_se_queda_para_siempre(self):
         http = HTTPFalso([("get", "/v21.0/pag", [requests.ConnectionError("caida"), Resp(200, {"access_token": "EAApagina"})])]).instalar(self)

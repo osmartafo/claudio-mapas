@@ -74,6 +74,26 @@ def registrar(donde, mensaje, detalle=""):
             pass
 
 
+class FiltroSecretos(logging.Filter):
+    """Limpia tokens del mensaje y del rastro de cada registro antes de que llegue a stdout (los registros de Railway)."""
+    def filter(self, record):
+        try:
+            record.msg, record.args = limpiar(record.getMessage()), ()
+            if record.exc_info and not record.exc_text:
+                record.exc_text = limpiar("".join(traceback.format_exception(*record.exc_info))).rstrip("\n")
+        except Exception:
+            pass
+        return True
+
+
+def instalar_filtro(logger=None):
+    """Pone el filtro en cada salida del registro raíz (un filtro en el logger no alcanza a los registros de otros módulos)."""
+    raiz = logger or logging.getLogger()
+    for h in raiz.handlers:
+        if not any(isinstance(f, FiltroSecretos) for f in h.filters):
+            h.addFilter(FiltroSecretos())
+
+
 class _Captura(logging.Handler):
     def emit(self, record):
         if record.levelno < logging.ERROR:
@@ -149,6 +169,7 @@ class _Web(BaseHTTPRequestHandler):
 
 def arrancar():
     logging.getLogger().addHandler(_Captura())
+    instalar_filtro()
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8080"))), _Web)
         threading.Thread(target=srv.serve_forever, daemon=True).start()

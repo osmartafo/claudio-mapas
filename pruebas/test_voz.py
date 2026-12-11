@@ -46,3 +46,29 @@ class Generar(Base):
         pal = os.path.join(self.tmp, "p.json")
         voz.generar("[en voz baja] no abras", os.path.join(self.tmp, "v.mp3"), pal, api_key="k")
         self.assertEqual([w["p"] for w in json.load(open(pal))["palabras"]], ["no", "abras"])
+
+
+class Dialogo(Base):
+    def test_un_reintento_no_regraba_las_lineas_ya_pagadas(self):  # error #10
+        import numpy as np, subprocess
+        from unittest import mock
+        grabadas = []
+
+        def generar(texto, mp3, pal, **k):
+            if texto == "falla" and not grabadas.count("falla"):
+                grabadas.append(texto)
+                raise RuntimeError("ElevenLabs se cayó")
+            grabadas.append(texto)
+            open(mp3, "wb").write(b"ID3")
+            json.dump({"duracion": 1.0, "palabras": [{"p": texto, "t0": 0.0, "t1": 0.5}]}, open(pal, "w"))
+
+        lineas = [{"quien": "a", "texto": "hola"}, {"quien": "b", "texto": "falla"}, {"quien": "a", "texto": "adios"}]
+        mp3, pal = os.path.join(self.tmp, "voz.mp3"), os.path.join(self.tmp, "palabras.json")
+        with mock.patch.object(voz, "generar", side_effect=generar), \
+                mock.patch.object(voz, "_pcm", return_value=np.zeros(4410, dtype="<i2")), \
+                mock.patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
+            with self.assertRaises(RuntimeError):
+                voz.generar_dialogo(lineas, {}, mp3, pal)
+            voz.generar_dialogo(lineas, {}, mp3, pal)
+        self.assertEqual(sorted(grabadas), ["adios", "falla", "falla", "hola"], "hola y adios se pagan una sola vez")
+        self.assertEqual([w["p"] for w in json.load(open(pal))["palabras"]], ["hola", "falla", "adios"])

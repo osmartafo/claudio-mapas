@@ -16,13 +16,23 @@ GRAPH = f"https://graph.facebook.com/{V}"
 _cache = {}
 
 
+def _h(token):
+    """El token va en el encabezado: en la URL aparecería en los errores de red (y de ahí en los registros y en Telegram)."""
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _aviso(*partes):
+    from .monitor import limpiar
+    print(limpiar(" ".join(str(x) for x in partes)))
+
+
 def _token():
     """Token de página. Si en Railway pegaron un token de usuario, aquí se cambia solo por el de la página."""
     if "pagina" in _cache:
         return _cache["pagina"]
     tok = _token_crudo()
     try:
-        r = requests.get(f"{GRAPH}/{os.environ['FACEBOOK_PAGE_ID']}", params={"fields": "access_token", "access_token": tok}, timeout=30)
+        r = requests.get(f"{GRAPH}/{os.environ['FACEBOOK_PAGE_ID']}", params={"fields": "access_token"}, headers=_h(tok), timeout=30)
         if r.ok and r.json().get("access_token"):
             tok = r.json()["access_token"]
     except Exception:
@@ -87,7 +97,7 @@ def _url_en_facebook(ruta_video):
                                       files={"source": ("video.mp4", f, "video/mp4")}, timeout=900))
         vid = d["id"]
     for _ in range(60):
-        r = requests.get(f"{GRAPH}/{vid}", params={"fields": "source", "access_token": token}, timeout=30)
+        r = requests.get(f"{GRAPH}/{vid}", params={"fields": "source"}, headers=_h(token), timeout=30)
         if r.ok and r.json().get("source"):
             return r.json()["source"]
         time.sleep(5)
@@ -99,7 +109,7 @@ def instagram_id():
     if os.environ.get("INSTAGRAM_ID"):
         return os.environ["INSTAGRAM_ID"]
     d = _revisa(requests.get(f"{GRAPH}/{os.environ['FACEBOOK_PAGE_ID']}",
-                             params={"fields": "instagram_business_account", "access_token": _token()}, timeout=30))
+                             params={"fields": "instagram_business_account"}, headers=_h(_token()), timeout=30))
     ig = (d.get("instagram_business_account") or {}).get("id")
     if not ig:
         raise RuntimeError("La página de Facebook no tiene un Instagram profesional ligado")
@@ -126,11 +136,11 @@ def _diagnostico_instagram(ig, contenedor, token):
         ("cupo", f"{GRAPH}/{ig}/content_publishing_limit", "quota_usage,config"),
     ]:
         try:
-            datos[nombre] = requests.get(url, params={"fields": campos, "access_token": token}, timeout=30).json()
+            datos[nombre] = requests.get(url, params={"fields": campos}, headers=_h(token), timeout=30).json()
         except Exception as err:
             datos[nombre] = str(err)
     try:
-        datos["permisos"] = requests.get(f"{GRAPH}/me/permissions", params={"access_token": _token_crudo()}, timeout=30).json()
+        datos["permisos"] = requests.get(f"{GRAPH}/me/permissions", headers=_h(_token_crudo()), timeout=30).json()
     except Exception as err:
         datos["permisos"] = str(err)
     logging.error(f"Diagnóstico de Instagram: {json.dumps(datos, ensure_ascii=False)[:2500]}")
@@ -140,8 +150,8 @@ def ya_publicado(ig, token, descripcion, desde):
     """Liga del reel si ya aparece en la cuenta con este texto desde la hora indicada. Sirve para no publicar dos veces
     cuando media_publish truena por red o tiempo después de haber publicado."""
     try:
-        r = requests.get(f"{GRAPH}/{ig}/media", params={"fields": "id,caption,timestamp,permalink", "limit": 10,
-                                                         "access_token": token}, timeout=30).json()
+        r = requests.get(f"{GRAPH}/{ig}/media", params={"fields": "id,caption,timestamp,permalink", "limit": 10},
+                                         headers=_h(token), timeout=30).json()
     except Exception:
         return None
     inicio = (descripcion or "")[:80].strip()
@@ -158,7 +168,7 @@ def ya_publicado(ig, token, descripcion, desde):
 
 def _esperar_y_publicar(ig, contenedor, token, descripcion=""):
     for _ in range(90):
-        st = _revisa(requests.get(f"{GRAPH}/{contenedor}", params={"fields": "status_code,status", "access_token": token}, timeout=30))
+        st = _revisa(requests.get(f"{GRAPH}/{contenedor}", params={"fields": "status_code,status"}, headers=_h(token), timeout=30))
         if st.get("status_code") == "FINISHED":
             break
         if st.get("status_code") == "ERROR":
@@ -178,7 +188,7 @@ def _esperar_y_publicar(ig, contenedor, token, descripcion=""):
         raise
     # desde aquí el reel YA está publicado: nada de lo que siga puede provocar otro intento
     try:
-        link = _revisa(requests.get(f"{GRAPH}/{p['id']}", params={"fields": "permalink", "access_token": token}, timeout=30))
+        link = _revisa(requests.get(f"{GRAPH}/{p['id']}", params={"fields": "permalink"}, headers=_h(token), timeout=30))
         return link.get("permalink") or "https://www.instagram.com/"
     except Exception:
         print("Instagram publicó pero no dio la liga; se usa la liga general")
@@ -236,14 +246,14 @@ def publicar_instagram(ruta_video, descripcion):
         try:
             copia = _copia_para_instagram(ruta_video, receta, acel)
         except Exception as err:
-            print("No pude preparar la copia para Instagram:", err)
+            _aviso("No pude preparar la copia para Instagram:", err)
             copia = ruta_video
         for intento in range(2):
             try:
                 return _publicar_instagram(ig, token, copia, descripcion, usar_facebook=(n == len(intentos) - 1))
             except Exception as err:
                 ultimo = err
-                print(f"Instagram receta {receta} intento {intento + 1} falló:", err)
+                _aviso(f"Instagram receta {receta} intento {intento + 1} falló:", err)
                 if "procesar" not in str(err):  # error de red o de Meta, vale la pena repetir igual
                     time.sleep(20 * (intento + 1))
                     continue
@@ -264,7 +274,7 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
             d = _revisa(requests.post(f"{GRAPH}/{ig}/media", data=dict(base, video_url=url_propia), timeout=60))
             return _esperar_y_publicar(ig, d["id"], token, descripcion)
         except Exception as err:
-            print("Instagram desde la dirección del bot falló:", err)
+            _aviso("Instagram desde la dirección del bot falló:", err)
     # camino 1: subida directa del archivo
     try:
         d = _revisa(requests.post(f"{GRAPH}/{ig}/media", data=dict(base, upload_type="resumable"), timeout=60))
@@ -275,7 +285,7 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
                                                 "file_size": str(len(datos))}, data=datos, timeout=600))
         return _esperar_y_publicar(ig, contenedor, token, descripcion)
     except Exception as err:
-        print("Instagram directo falló:", err)
+        _aviso("Instagram directo falló:", err)
         if not usar_facebook:
             raise
     # camino 2: Instagram toma el video desde la copia alojada en Facebook

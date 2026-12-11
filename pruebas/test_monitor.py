@@ -28,6 +28,25 @@ class Limpiar(Base):
         self.assertNotIn("act.1234567890abcdef", t)
 
 
+class Filtro(Base):
+    def test_el_filtro_limpia_mensaje_y_rastro_antes_de_imprimir(self):  # error #4
+        import io
+        salida = io.StringIO()
+        log = logging.getLogger("prueba_filtro")
+        log.propagate = False
+        h = logging.StreamHandler(salida)
+        log.addHandler(h)
+        self.addCleanup(log.removeHandler, h)
+        monitor.instalar_filtro(log)
+        try:
+            raise RuntimeError("url?fields=x&access_token=EAAsecreto123456789012345")
+        except RuntimeError:
+            log.exception("publicar %s", "fb EAAotro123456789012345678")
+        self.assertNotIn("EAAsecreto", salida.getvalue())
+        self.assertNotIn("EAAotro", salida.getvalue())
+        self.assertIn("publicar fb", salida.getvalue())
+
+
 class Registro(Base):
     def test_guarda_los_ultimos_200_limpios(self):
         for i in range(205):

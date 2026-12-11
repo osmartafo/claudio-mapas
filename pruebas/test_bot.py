@@ -25,8 +25,10 @@ class BaseBot(Base):
         super().setUp()
         for p in (mock.patch.object(bot, "PERMITIDOS", {111}), mock.patch.dict(bot.hechos, clear=True),
                   mock.patch.dict(bot.ideas_guardadas, clear=True), mock.patch.dict(bot.contador),
+                  mock.patch.dict(bot.ideas_modo, clear=True),
                   mock.patch.dict(bot.estado, {"ahora": None, "inicio": 0.0, "en_fila": 0}),
                   mock.patch.dict(bot.formato, clear=True), mock.patch.dict(monitor.estado_bot, {"ahora": None}),
+                  mock.patch.object(bot, "_tocados", set()), mock.patch.object(bot, "_subiendo", set()),
                   mock.patch.object(bot.facebook, "configurado", return_value=True),
                   mock.patch.object(bot.youtube, "configurado", return_value=True),
                   mock.patch.object(bot.tiktok, "configurado", return_value=False)):
@@ -170,6 +172,15 @@ class Produccion(BaseBot):
         self.assertNotIn("Alaska", ajustes.temas_hechos())
         self.assertIsNone(bot.estado["ahora"])
 
+    def test_video_trabado_suelta_la_cola_y_avisa(self):  # error #6
+        import time as _t
+        u, ctx = actualizacion(111), contexto()
+        with mock.patch.object(bot, "LIMITE_VIDEO", 0.2), mock.patch.object(bot, "hacer_video", side_effect=lambda *a: _t.sleep(1)), \
+                self.assertLogs(level="ERROR"):
+            correr(bot.producir(u, ctx, "Alaska"))
+        self.assertFalse(bot.cola.locked())
+        self.assertIsNone(bot.estado["ahora"])
+
     def test_tipo_apagado_no_se_produce(self):
         u, ctx = actualizacion(111), contexto()
         with mock.patch.object(bot, "hacer_video") as hv:
@@ -183,7 +194,7 @@ class Produccion(BaseBot):
             correr(bot.producir(u, ctx, "Alaska"))
         self.assertIsNone(monitor.estado_bot["ahora"])
 
-    @unittest.expectedFailure  # error #14
+    # error #14
     def test_tocar_una_idea_del_menu_de_tipo_no_deja_un_tema_pendiente(self):
         ctx = contexto()
         correr(bot.texto_libre(actualizacion(111, bot.B_CURIOSIDAD), ctx))
@@ -193,6 +204,35 @@ class Produccion(BaseBot):
             with mock.patch.object(charla, "responder", return_value=("De nada", None, [])):
                 correr(y_esperar(bot.texto_libre(actualizacion(111, "gracias, quedó muy bien"), ctx)))
         self.assertEqual(prod.await_count, 1, "el 'gracias' se volvió un video y se cobró")
+
+    def test_tu_idea_tras_el_menu_pide_confirmar_y_usa_el_tipo(self):  # error #14
+        ctx = contexto()
+        correr(bot.texto_libre(actualizacion(111, bot.B_MAPA), ctx))
+        u = actualizacion(111, "dame ideas de cocina")
+        with mock.patch.object(bot, "producir", new=mock.AsyncMock()) as prod:
+            correr(y_esperar(bot.texto_libre(u, ctx)))
+            prod.assert_not_awaited()                     # escribir no cobra: hay que tocar el botón
+            boton = u.message.enviados[-1][2]["reply_markup"].inline_keyboard[0][0]
+            correr(y_esperar(bot.botones(actualizacion(111, datos=boton.callback_data), ctx)))
+        prod.assert_awaited_once()
+        self.assertEqual(prod.await_args.args[2], "dame ideas de cocina")
+        self.assertEqual(prod.await_args.kwargs["forzar"]["modo"], "mapas")
+
+    def test_el_tema_pendiente_vence(self):  # error #14
+        ctx = contexto()
+        correr(bot.texto_libre(actualizacion(111, bot.B_CURIOSIDAD), ctx))
+        ctx.chat_data["modo_pendiente"]["hasta"] = 0
+        with mock.patch.object(charla, "responder", return_value=("Hola", None, [])) as resp:
+            correr(y_esperar(bot.texto_libre(actualizacion(111, "hola, ¿cómo vas?"), ctx)))
+        resp.assert_called_once()
+
+    def test_la_direccion_de_youtube_no_se_vuelve_tema(self):  # error #14
+        ctx = contexto()
+        correr(bot.texto_libre(actualizacion(111, bot.B_CURIOSIDAD), ctx))
+        with mock.patch.object(bot.youtube, "parece_respuesta", return_value=True), \
+                mock.patch.object(bot.youtube, "conectar", return_value="Mi canal") as con:
+            correr(bot.texto_libre(actualizacion(111, "http://localhost/?code=abc"), ctx))
+        con.assert_called_once()
 
     @unittest.expectedFailure  # error #16
     def test_boton_de_idea_viejo_no_produce_otra_idea_tras_reiniciar(self):
@@ -225,7 +265,7 @@ class Publicar(BaseBot):
         re_.assert_awaited_once()
         self.assertIn("reintento", lineas[0])
 
-    @unittest.expectedFailure  # error #4
+    # error #4
     def test_el_token_no_sale_en_el_mensaje_de_error(self):
         err = requests.ConnectionError("HTTPSConnectionPool(host='graph.facebook.com', port=443): Max retries exceeded with "
                                        "url: /v21.0/123?fields=instagram_business_account&access_token=EAAsecreto123456789012345")
@@ -233,10 +273,52 @@ class Publicar(BaseBot):
             lineas, _ = correr(bot.publicar_en(["fb"], self.video, "t"))
         self.assertNotIn("EAAsecreto", lineas[0])
 
-    @unittest.expectedFailure  # error #11
+    # error #11
     def test_doble_toque_no_sube_dos_veces(self):
         bot.hechos[5] = (self.video, "Título\n\nDesc", "Alaska", False)
         with mock.patch.object(bot.youtube, "subir", return_value="https://youtube.com/shorts/x") as subir:
             for _ in range(2):
                 correr(bot.botones(actualizacion(111, datos="yt:5"), contexto()))
         self.assertEqual(subir.call_count, 1)
+
+    def test_doble_toque_en_meta_no_publica_dos_reels(self):  # error #11
+        bot.hechos[6] = (self.video, "Título\n\nDesc", "Alaska", False)
+        with mock.patch.object(bot.facebook, "publicar_reel", return_value="https://www.facebook.com/reel/1") as fb, \
+                mock.patch.object(bot.facebook, "publicar_instagram", return_value="https://www.instagram.com/reel/1") as ig:
+            for _ in range(2):
+                correr(bot.botones(actualizacion(111, datos="meta:6"), contexto()))
+        self.assertEqual((fb.call_count, ig.call_count), (1, 1))
+
+    def test_subida_manual_a_youtube_cuenta_para_el_cupo(self):  # error #11
+        bot.hechos[7] = (self.video, "Título\n\nDesc", "Alaska", False)
+        with mock.patch.object(bot.youtube, "subir", return_value="https://youtube.com/shorts/x"):
+            correr(bot.botones(actualizacion(111, datos="yt:7"), contexto()))
+        self.assertEqual(ajustes.visto_hoy("yt", bot.time.strftime("%Y-%m-%d")), 1)
+
+
+class DobleToque(BaseBot):
+    def test_idea_y_otra_version_se_producen_una_vez(self):  # error #11
+        bot.contador["idea"] = 40
+        datos = bot.botones_ideas(["Alaska"]).inline_keyboard[0][0].callback_data
+        bot.hechos[8] = (self.video, "Título\n\nDesc", "Alaska", False)
+        with mock.patch.object(bot, "producir", new=mock.AsyncMock()) as prod:
+            for d in (datos, datos, "otra:8", "otra:8"):
+                correr(y_esperar(bot.botones(actualizacion(111, datos=d), contexto())))
+        self.assertEqual(prod.await_count, 2)
+
+    def test_empezar_uno_del_piloto_dos_veces_hace_uno(self):  # error #11
+        corriendo = asyncio.Event()
+
+        async def lento(app, chat):
+            await corriendo.wait()
+
+        async def dos_toques():
+            with mock.patch.object(bot, "piloto_uno", side_effect=lento) as uno:
+                for _ in range(2):
+                    await y_esperar(bot.botones(actualizacion(111, datos="pil:ya"), contexto()))
+                corriendo.set()
+                await y_esperar(asyncio.sleep(0))
+                return uno.call_count
+        with mock.patch.dict(bot.estado, {"piloto_ya": False}):
+            self.assertEqual(correr(dos_toques()), 1)
+            self.assertFalse(bot.estado["piloto_ya"])

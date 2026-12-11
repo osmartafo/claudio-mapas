@@ -34,6 +34,32 @@ class Limpieza(BaseBot):
         self.assertEqual(sorted(os.listdir(carpeta)), ["nuevo.mp4", "palabras.json", "spec.json"])
 
 
+    def test_borra_cuadros_3d_viejos_y_copias_de_ayer(self):  # error #5
+        carpeta = os.path.join(self.tmp, "videos", "tema")
+        cuadros = os.path.join(carpeta, "escena3d_00")
+        os.makedirs(cuadros)
+        open(os.path.join(cuadros, "c00000.jpg"), "w").write("x")
+        viejo, ayer = time.time() - 30 * 86400, time.time() - 2 * 86400
+        os.utime(cuadros, (viejo, viejo))
+        for n in ("video_noche_ig0.mp4", "video_noche_tg.mp4", "video_noche.mp4"):
+            ruta = os.path.join(carpeta, n)
+            open(ruta, "w").write("x")
+            os.utime(ruta, (ayer, ayer))
+        datos.limpiar_videos(os.path.dirname(carpeta))
+        self.assertEqual(sorted(os.listdir(carpeta)), ["video_noche.mp4"])
+
+    def test_sin_disco_falla_antes_de_pagar(self):  # error #5
+        from story import fabrica, guionista
+        lleno = mock.Mock(free=100 * 1024 ** 2)
+        with mock.patch.object(datos.shutil, "disk_usage", return_value=lleno), \
+                mock.patch.object(guionista, "escribir_curiosidad") as cur, mock.patch.object(guionista, "escribir") as esc:
+            with self.assertRaises(RuntimeError) as ctx:
+                fabrica.hacer_video("¿Por qué bostezamos?", aviso=lambda *a: None)
+        self.assertIn("poco disco", str(ctx.exception))
+        cur.assert_not_called()
+        esc.assert_not_called()
+
+
 class Arranque(BaseBot):
     class _App:
         def __init__(self):

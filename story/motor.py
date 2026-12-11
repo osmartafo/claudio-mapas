@@ -97,9 +97,10 @@ class Voz:
 
     def en(self, frase, desde_t=0.0):
         """Segundo en que la voz empieza a decir la frase (la primera vez después de desde_t)."""
-        obj = [x for x in (_n(p) for p in frase.split()) if x]
+        # la IA a veces manda un número o nada: eso es "la voz no lo dice" (ValueError), no un AttributeError
+        obj = [x for x in (_n(p) for p in str("" if frase is None else frase).split()) if x]
         for i in range(len(self._lista) - len(obj) + 1):
-            if self.palabras[i]["t0"] >= desde_t - 0.01 and self._lista[i:i + len(obj)] == obj:
+            if obj and self.palabras[i]["t0"] >= desde_t - 0.01 and self._lista[i:i + len(obj)] == obj:
                 return self.palabras[i]["t0"]
         # tolerancia: si la frase exacta no está, buscar solo su primera palabra
         for i, w in enumerate(self._lista):
@@ -409,7 +410,7 @@ class Short:
             if not (isinstance(e.get("camara"), list) and len(e["camara"]) == 3):
                 e["camara"] = list(cam)
             cam = e["camara"]
-            t0 = 0.0 if i == 0 else self.voz.corte(e["desde"], t_prev)
+            t0 = 0.0 if i == 0 else self.voz.corte(e.get("desde"), t_prev)
             t_prev = t0
             self.escenas.append(dict(e, _t0=t0))
         self.escenas = _sin_relampagos(self.escenas)

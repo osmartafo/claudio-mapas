@@ -24,31 +24,57 @@ def nombre_carpeta(tema):
     return time.strftime("%Y%m%d-%H%M") + "-" + _slug(tema)
 
 
+def _mismo_tema(ruta_spec, tema):
+    """El slug solo toma 6 palabras: dos temas distintos pueden compartir carpeta. Se compara el tema exacto guardado
+    en spec.json; un spec viejo sin "tema" se compara por su título (el de la IA suele ser otro texto, así que no se reusa)."""
+    try:
+        spec = json.load(open(ruta_spec))
+    except Exception:
+        return False
+    guardado = spec.get("tema") or spec.get("titulo") or ""
+    return " ".join(str(guardado).split()).lower() == " ".join(tema.split()).lower()
+
+
 def _previa(tema):
     """Carpeta de un intento anterior del mismo tema (últimas 48 h) que ya tiene guion pagado."""
     if not os.path.isdir(SALIDA):
         return None
     cand = [d for d in os.listdir(SALIDA) if d.endswith("-" + _slug(tema)) and os.path.exists(os.path.join(SALIDA, d, "spec.json"))]
-    cand = [d for d in cand if time.time() - os.path.getmtime(os.path.join(SALIDA, d, "spec.json")) < 48 * 3600]
+    cand = [d for d in cand if time.time() - os.path.getmtime(os.path.join(SALIDA, d, "spec.json")) < 48 * 3600
+            and _mismo_tema(os.path.join(SALIDA, d, "spec.json"), tema)]
     return os.path.join(SALIDA, sorted(cand)[-1]) if cand else None
 
 
-PALABRAS_MAPA = ("país", "pais", "frontera", "mapa", "imperio", "territorio", "isla", "continente", "capital", "tratado",
-                 "guerra", "región", "region", "estado de", "colonia", "independencia", "conquista", "reino", "océano",
-                 "oceano", "mar ", "río ", "rio ", "ciudad", "dinastía", "civilización", "ruta", "península", "desierto de")
+def _sin_acentos(t):
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(c) != "Mn")
+
+
+# por palabra completa y sin acentos: "mapaches", "fruta", "aislante" o "capitalismo" ya no cuentan como mapas
+PALABRAS_MAPA = re.compile(r"\b(?:pais|paises|fronteras?|mapas?|imperios?|territorios?|islas?|continentes?|capital|capitales|"
+                           r"tratados?|guerras?|region|regiones|colonias?|independencia|conquista|reinos?|oceanos?|mar|rio|rios|"
+                           r"ciudad|ciudades|dinastias?|civilizacion|civilizaciones|ruta|peninsula|desierto de)\b")
+# "estado de" solo como lugar (Estado de México), no "estado de ánimo"
+ESTADO_DE = re.compile(r"\b[Ee]stado de (?!ánimo|animo|salud|cuenta|emergencia|alerta|coma|sitio|derecho)[A-ZÁÉÍÓÚa-z]")
+TERROR = re.compile(r"\b(?:corto de terror|historia de miedo|historia de terror|de terror|leyenda urbana|leyendas urbanas|"
+                    r"espantos?|(?:un|una|el|la|los|las) (?:fantasmas?|aparecidos?|aparecidas?))\b")
+AMOR = re.compile(r"\b(?:corto de amor|historia de amor|desamor|romance|romantic[oa]s?|corto romantico)\b")
 
 
 def modo_de(tema):
-    """Curiosidades, mapas, terror o amor. Los cortos se reconocen por su prefijo o por palabras del género."""
-    bajo = tema.lower().strip()
-    if bajo.startswith(("corto de terror", "terror:", "historia de terror", "leyenda")) or \
-            any(p in bajo for p in ("corto de terror", "historia de miedo", "de terror", "leyenda urbana", "fantasma", "espanto", "aparecido")):
+    """Curiosidades, mapas, terror o amor. Los cortos se reconocen por su prefijo o por palabras del género.
+    Los temas del banco curado ya traen su tipo; el resto se clasifica por palabras completas, sin acentos."""
+    from . import banco_temas
+    for modo, lista in (("mapas", banco_temas.MAPAS), ("curiosidades", banco_temas.CURIOSIDADES),
+                        ("terror", banco_temas.TERROR), ("amor", banco_temas.AMOR)):
+        if tema in lista:
+            return modo
+    bajo = _sin_acentos(tema).strip()
+    if bajo.startswith(("corto de terror", "terror:", "historia de terror", "leyenda urbana")) or TERROR.search(bajo):
         return "terror"
-    if bajo.startswith(("corto de amor", "amor:", "historia de amor")) or \
-            any(p in bajo for p in ("corto de amor", "historia de amor", "desamor", "romance", "romántic", "romantic", "corto romántico")):
+    if bajo.startswith(("corto de amor", "amor:", "historia de amor")) or AMOR.search(bajo):
         return "amor"
     t = " " + re.sub(r"[¿?¡!.,;:]", " ", tema.lower()) + " "
-    if any(p in t for p in PALABRAS_MAPA):
+    if PALABRAS_MAPA.search(_sin_acentos(t)) or ESTADO_DE.search(tema):
         return "mapas"
     try:
         from .motor import _n
@@ -77,11 +103,13 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
     for m in (modo, modo_de(tema)):
         if generos.apagado(m):
             raise RuntimeError(generos.aviso(m))
+    from . import datos
     try:
-        from . import datos
-        datos.limpiar_videos(SALIDA)  # el disco de Railway se llena si nunca se borran los mp4 viejos
-    except Exception as err:
-        print("limpieza de videos:", err)
+        os.makedirs(SALIDA, exist_ok=True)
+    except OSError:
+        pass
+    # el disco de Railway se llena si nunca se borran los mp4 viejos; sin espacio se falla aquí, antes de pagar
+    datos.asegurar_espacio(SALIDA)
     previa = None if nuevo else _previa(tema)
     carpeta = previa or os.path.join(SALIDA, nombre_carpeta(tema))
     os.makedirs(carpeta, exist_ok=True)
@@ -112,6 +140,7 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
                 aviso(1, "Reescribiendo como curiosidad en 3D")
                 spec = guionista.escribir_curiosidad(tema, estilo_texto=estilos.instrucciones_guion(est), aviso=lambda m: aviso(1, m))
     spec["estilo"] = est
+    spec["tema"] = tema  # con esto _previa no confunde dos temas que empiezan igual
     spec["formato"] = "horizontal" if horizontal and spec.get("modo") not in ("terror", "amor") else "vertical"
     json.dump(spec, open(f"{carpeta}/spec.json", "w"), ensure_ascii=False, indent=1)
 
@@ -144,7 +173,8 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
         def clasico():
             try:
                 return Short(spec, v)
-            except ValueError:  # una escena pide una palabra que la voz no dijo: se quita esa escena y se sigue
+            except (ValueError, KeyError, TypeError, AttributeError):
+                # una escena pide una palabra que la voz no dijo, o viene sin "desde" o mal formada: se quita y se sigue
                 aviso(4, "Animando los mapas (ajusté una escena)")
                 spec["escenas"] = _limpia(spec, v)
                 return Short(spec, v)
@@ -183,18 +213,27 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
 
 def revisar_final(video, duracion, hasta=None):
     """Revisión medida del video terminado (lo que el ojo no ve): largo, audio, volumen y tramos negros.
-    Lo que falle queda anotado en el registro de errores para la revisión automática cada 48 horas."""
+    Lo que falle queda anotado en el registro de errores para la revisión automática cada 48 horas, y junto al video
+    (<video>_revision.json) con las fallas graves aparte: sin audio, más de 3 s en negro, duración muy distinta o un
+    archivo que no se puede leer. El piloto no publica un video con fallas graves (ver fallas_graves)."""
     import subprocess
-    problemas = []
+    problemas, graves = [], []
     try:
         r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", video],
                            capture_output=True, text=True, timeout=60)
-        d = json.loads(r.stdout)
-        dur = float(d["format"]["duration"])
+        try:
+            d = json.loads(r.stdout)
+            dur = float(d["format"]["duration"])
+        except Exception:
+            graves.append("el archivo de video no se puede leer")
+            raise
         if abs(dur - duracion) > 1.0:
             problemas.append(f"dura {dur:.1f} s y debía durar {duracion:.1f} s")
+            if abs(dur - duracion) > 3.0:
+                graves.append(problemas[-1])
         if "audio" not in {x["codec_type"] for x in d.get("streams", [])}:
             problemas.append("no tiene audio")
+            graves.append("no tiene audio")
         r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-t", f"{hasta or duracion:.2f}", "-i", video, "-vf", "blackdetect=d=1.5:pix_th=0.06",
                             "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, timeout=600)
         negros = [l for l in r.stderr.splitlines() if "black_start" in l]
@@ -206,6 +245,9 @@ def revisar_final(video, duracion, hasta=None):
             problemas.append(f"{len(congelados)} tramos con la imagen congelada de más de 1.5 s")
         if negros:
             problemas.append(f"{len(negros)} tramos negros de más de 1.5 s")
+            segundos = sum(float(m.group(1)) for l in negros for m in [re.search(r"black_duration:\s*([\d.]+)", l)] if m)
+            if segundos > 3.0:
+                graves.append(f"{segundos:.1f} s en negro")
         lufs = [l for l in r.stderr.splitlines() if l.strip().startswith("I:")]
         if lufs:
             valor = float(lufs[-1].split()[1])
@@ -213,6 +255,10 @@ def revisar_final(video, duracion, hasta=None):
                 problemas.append(f"volumen {valor} LUFS (meta -14)")
     except Exception as err:
         problemas.append(f"no se pudo revisar: {err}")
+    try:
+        json.dump({"problemas": problemas, "graves": graves}, open(_ruta_revision(video), "w"), ensure_ascii=False)
+    except Exception:
+        pass
     if problemas:
         try:
             from . import monitor
@@ -223,17 +269,36 @@ def revisar_final(video, duracion, hasta=None):
     return problemas
 
 
+def _ruta_revision(video):
+    return os.path.splitext(video)[0] + "_revision.json"
+
+
+def fallas_graves(video):
+    """Fallas graves que encontró revisar_final en ese video (lista vacía si salió bien o no hay revisión)."""
+    try:
+        return list(json.load(open(_ruta_revision(video))).get("graves") or [])
+    except Exception:
+        return []
+
+
 def _limpia(spec, v):
-    buenas = [spec["escenas"][0]]
-    for e in spec["escenas"][1:]:
+    """Escenas que el motor sí puede ubicar en la voz. Una escena que no es dict, sin "desde", con un "desde" que no
+    es texto o que la voz no dice, se quita; sus elementos mal formados también. Nunca truena (error #8)."""
+    escenas = [e for e in (spec.get("escenas") or []) if isinstance(e, dict)]
+    if not escenas:
+        return []
+    buenas = [escenas[0]]
+    for e in escenas[1:]:
         try:
+            if not isinstance(e.get("desde"), str) or not e["desde"].strip():
+                continue
             v.en(e["desde"])
             for g in ("zonas", "etiquetas", "pines", "flechas"):
-                e[g] = [x for x in e.get(g, []) if not x.get("desde") or _dice(v, x["desde"])]
+                e[g] = [x for x in (e.get(g) or []) if isinstance(x, dict) and (not x.get("desde") or _dice(v, x["desde"]))]
             if isinstance(e.get("broll"), dict) and e["broll"].get("desde") and not _dice(v, e["broll"]["desde"]):
                 e["broll"].pop("desde")
             buenas.append(e)
-        except ValueError:
+        except (ValueError, KeyError, TypeError, AttributeError):
             pass
     return buenas
 
@@ -242,7 +307,7 @@ def _dice(v, frase):
     try:
         v.en(frase)
         return True
-    except ValueError:
+    except (ValueError, TypeError, AttributeError):
         return False
 
 

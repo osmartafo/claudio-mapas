@@ -111,17 +111,26 @@ def generar_dialogo(lineas, voces, ruta_mp3, ruta_palabras, api_key=None):
     """lineas: [{"quien": "narrador", "texto": "..."}]; voces: {"narrador": "narrador_suspenso", ...}.
     Graba cada línea con la voz de su personaje (en paralelo, para tardar menos), las une con pausas naturales
     y guarda el segundo exacto de cada palabra, marcada con quién la dice."""
-    import tempfile, subprocess, numpy as np
+    import hashlib, subprocess, numpy as np
     from concurrent.futures import ThreadPoolExecutor
-    tmp = tempfile.mkdtemp(prefix="dialogo_")
-    usadas = {}
+    # cada línea se guarda junto al video: si una falla, el reintento solo paga las que faltan
+    tmp = os.path.join(os.path.dirname(os.path.abspath(ruta_mp3)), "dialogo")
+    os.makedirs(tmp, exist_ok=True)
+    nombres = {}
 
     def una(i):
         ln = lineas[i]
         tipo = voces.get(ln["quien"], "narrador_suspenso")
         opciones = REPARTO.get(tipo, REPARTO["narrador_suspenso"])
         ajustes = {"stability": 0.35 if ln.get("emocion") else 0.5}
-        generar(ln["texto"], f"{tmp}/{i}.mp3", f"{tmp}/{i}.json", api_key=api_key, voz_id=opciones[0],
+        clave = hashlib.md5(f"{ln['texto']}|{tipo}|{ajustes['stability']}".encode()).hexdigest()[:10]
+        base = nombres[i] = f"{tmp}/{i:03d}_{clave}"
+        try:
+            if os.path.getsize(f"{base}.mp3") > 0 and json.load(open(f"{base}.json")).get("palabras") is not None:
+                return i  # ya grabada y pagada en un intento anterior
+        except (OSError, ValueError):
+            pass
+        generar(ln["texto"], f"{base}.mp3", f"{base}.json", api_key=api_key, voz_id=opciones[0],
                 respaldos=opciones[1:], ajustes_voz=ajustes)
         return i
 
@@ -130,8 +139,8 @@ def generar_dialogo(lineas, voces, ruta_mp3, ruta_palabras, api_key=None):
     SR = 44100
     partes, palabras, t = [], [], 0.0
     for i, ln in enumerate(lineas):
-        audio = _pcm(f"{tmp}/{i}.mp3")
-        d = json.load(open(f"{tmp}/{i}.json"))
+        audio = _pcm(f"{nombres[i]}.mp3")
+        d = json.load(open(f"{nombres[i]}.json"))
         for w in d["palabras"]:
             palabras.append({"p": w["p"], "t0": round(w["t0"] + t, 3), "t1": round(w["t1"] + t, 3), "quien": ln["quien"]})
         partes.append(audio)

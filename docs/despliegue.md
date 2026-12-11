@@ -6,7 +6,7 @@ Nada de esto se ha subido a GitHub ni a Railway. La rama vive lista para cuando 
 
 1. El paquete se llama story y el contenedor arranca con python -m story.bot. Las variables viejas FRONTERAS_algo de Railway siguen sirviendo, se copian solas a STORY_algo.
 2. Los videos de mapas salen con el motor de relieve (STORY_MOTOR=diorama, calidad rápida). Si el relieve falla, el bot hace el video con el motor de antes y lo anota. Un short de 55 s tarda unos 33 minutos en 2 vCPU.
-3. El Dockerfile agrega OpenGL por software (mesa, EGL y xvfb de respaldo) y moderngl. La imagen crece unos 150 MB.
+3. El Dockerfile agrega OpenGL por software (mesa, EGL y xvfb de respaldo) y moderngl. La imagen del contenedor crece un poco (no lo medí).
 4. El guionista usa el Método Eslabón en tres pasos (investigación con fuentes, guion, dirección) más un revisor en código y un filtro anticopia. Son 3 llamadas a Claude en el mejor caso y 5 en el peor.
 5. El bot falla cerrado. Si TELEGRAM_USUARIOS está vacía nadie lo usa y /start le dice a cada quien su número.
 6. Instagram ya no publica dos veces el mismo reel.

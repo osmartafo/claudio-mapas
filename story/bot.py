@@ -18,7 +18,19 @@ logging.getLogger("httpx").setLevel(logging.WARNING)  # no imprimir el token del
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BANNER = f"{RAIZ}/assets/bot/bienvenida.jpg"
-PERMITIDOS = {int(x) for x in os.environ.get("TELEGRAM_USUARIOS", "").replace(" ", "").split(",") if x}
+def _permitidos(texto):
+    """Números de usuario de TELEGRAM_USUARIOS. Un valor que no es número (por ejemplo @osmar) se ignora y se avisa en
+    los registros, en vez de tumbar el arranque."""
+    ids = set()
+    for x in (texto or "").replace(" ", "").split(","):
+        if x.lstrip("-").isdigit():
+            ids.add(int(x))
+        elif x:
+            print(f"TELEGRAM_USUARIOS trae un valor que no es número de usuario y se ignora: {x!r}")
+    return ids
+
+
+PERMITIDOS = _permitidos(os.environ.get("TELEGRAM_USUARIOS", ""))
 
 cola = asyncio.Lock()
 estado = {"ahora": None, "inicio": 0.0, "en_fila": 0}
@@ -70,7 +82,9 @@ def e(t):
 
 
 def autorizado(update: Update) -> bool:
-    return not PERMITIDOS or update.effective_user.id in PERMITIDOS
+    """Falla cerrado: sin TELEGRAM_USUARIOS nadie usa el bot. /start le dice a cada quien su número para agregarlo."""
+    usuario = getattr(update, "effective_user", None)
+    return bool(PERMITIDOS) and usuario is not None and usuario.id in PERMITIDOS
 
 
 def es_horizontal(chat_id):
@@ -258,7 +272,8 @@ async def reintentar_instagram(app, chat, video, texto):
     for espera in (600, 1200, 1800):
         await asyncio.sleep(espera)
         try:
-            liga = await asyncio.to_thread(facebook.publicar_instagram, video, texto)
+            ya = await asyncio.to_thread(facebook.ya_publicado, facebook.instagram_id(), facebook._token(), texto, time.time() - espera - 900)
+            liga = ya or await asyncio.to_thread(facebook.publicar_instagram, video, texto)
             await app.bot.send_message(chat, f'✅ 📸 <b>Ya quedó en Instagram</b>\n<a href="{e(liga)}">{e(liga)}</a>',
                                        parse_mode=ParseMode.HTML, disable_web_page_preview=True)
             return
@@ -400,6 +415,11 @@ async def piloto_uno(app: Application, chat):
 
 # ---------------- pantallas ----------------
 async def inicio(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not autorizado(update):
+        falta = "" if PERMITIDOS else "\n\nTodavía no hay nadie autorizado. Agrega este número a TELEGRAM_USUARIOS en Railway."
+        await update.message.reply_text(f"{marca.NOMBRE} es privado. Tu número de usuario es <code>{update.effective_user.id}</code>.{falta}",
+                                        parse_mode=ParseMode.HTML)
+        return
     texto = (f"<b>Bienvenido a {marca.NOMBRE}</b>\n<i>{marca.LEMA}</i>\n\n"
              "Soy tu fábrica de videos cortos. Platica conmigo por texto o 🎙️ nota de voz.\n\n"
              "🧩 Curiosidades en 3D   🗺️ Historia con mapas\n"
@@ -441,6 +461,8 @@ async def ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def ver_estado(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not autorizado(update):
+        return
     chat = update.effective_chat.id
     if estado["ahora"]:
         seg = int(time.time() - estado["inicio"])
@@ -747,7 +769,8 @@ async def cmd_horizontal(update, ctx):
 
 
 async def cmd_ideas(update, ctx):
-    await dar_ideas(update, ctx)
+    if autorizado(update):
+        await dar_ideas(update, ctx)
 
 
 async def cmd_formato(update, ctx):
@@ -943,7 +966,16 @@ async def avisar_actualizacion(app: Application):
     if not PERMITIDOS:
         return
     dueno = sorted(PERMITIDOS)[0]
-    if "piloto" not in previo:  # primera vez: el dueño pidió que los videos se suban solos
+    from . import datos
+    if datos.falta_volumen():  # sin disco permanente cada actualización parece "la primera vez": no se enciende solo
+        logging.error("Sin volumen en /data: se pierden ajustes, temas y tokens en cada actualización")
+        try:
+            await app.bot.send_message(dueno, "⚠️ <b>Falta el disco permanente</b>\n\nEn Railway no hay un volumen montado en "
+                                              "<code>/data</code>. Cada actualización borra los temas hechos, el piloto y la conexión "
+                                              "con YouTube y TikTok. Mientras tanto no enciendo el piloto solo.", parse_mode=ParseMode.HTML)
+        except Exception:
+            logging.exception("aviso de volumen")
+    elif "piloto" not in previo:  # primera vez de verdad: el dueño pidió que los videos se suban solos
         ajustes.fijar_piloto(activo=True, chat=dueno)
     if previo.get("version_avisada") == version:
         return

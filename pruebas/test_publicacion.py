@@ -76,7 +76,6 @@ class Instagram(ConMeta):
             self.assertTrue(facebook.publicar_instagram(self.video, "texto").startswith("https://www.instagram.com/"))
         self.assertEqual(http.cuantas("post", "media_publish"), 1)
 
-    @unittest.expectedFailure  # error #2
     def test_si_falla_la_liga_despues_de_publicar_no_publica_otra_vez(self):
         http = HTTPFalso(self.reglas(requests.ConnectionError("se cayó la red al pedir la liga"))).instalar(self)
         try:
@@ -84,6 +83,17 @@ class Instagram(ConMeta):
         except Exception:
             pass
         self.assertEqual(http.cuantas("post", "media_publish"), 1, "el mismo reel se publicó varias veces")
+
+    def test_si_media_publish_se_corta_pero_si_publico_regresa_la_liga(self):
+        ahora = time.strftime("%Y-%m-%dT%H:%M:%S+0000", time.gmtime())
+        reglas = self.reglas(Resp(200, {"permalink": "x"}))
+        reglas[1] = ("post", "/ig1/media_publish", requests.Timeout("sin respuesta"))
+        reglas.insert(2, ("get", "/ig1/media", Resp(200, {"data": [{"id": "m1", "caption": "texto del reel", "timestamp": ahora,
+                                                                     "permalink": "https://www.instagram.com/reel/xyz/"}]})))
+        http = HTTPFalso(reglas).instalar(self)
+        with mock.patch("time.sleep"):
+            self.assertEqual(facebook.publicar_instagram(self.video, "texto del reel"), "https://www.instagram.com/reel/xyz/")
+        self.assertEqual(http.cuantas("post", "media_publish"), 1)
 
 
 class YouTube(Base):

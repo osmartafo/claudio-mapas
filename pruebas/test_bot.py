@@ -42,7 +42,6 @@ class Permisos(BaseBot):
         self.assertTrue(bot.autorizado(actualizacion(111)))
         self.assertFalse(bot.autorizado(actualizacion(999)))
 
-    @unittest.expectedFailure  # error #1
     def test_sin_lista_de_usuarios_nadie_entra(self):
         with mock.patch.object(bot, "PERMITIDOS", set()):
             self.assertFalse(bot.autorizado(actualizacion(999)), "con TELEGRAM_USUARIOS vacía cualquiera usa el bot")
@@ -69,7 +68,6 @@ class Permisos(BaseBot):
             prod.assert_not_called()
             esq.assert_not_called()
 
-    @unittest.expectedFailure  # error #12
     def test_extrano_no_pide_ideas_a_la_ia(self):
         u, ctx = actualizacion(999, "/ideas"), contexto()
         with mock.patch.object(charla, "responder", return_value=("ok", None, [])) as resp:

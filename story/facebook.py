@@ -136,7 +136,27 @@ def _diagnostico_instagram(ig, contenedor, token):
     logging.error(f"Diagnóstico de Instagram: {json.dumps(datos, ensure_ascii=False)[:2500]}")
 
 
-def _esperar_y_publicar(ig, contenedor, token):
+def ya_publicado(ig, token, descripcion, desde):
+    """Liga del reel si ya aparece en la cuenta con este texto desde la hora indicada. Sirve para no publicar dos veces
+    cuando media_publish truena por red o tiempo después de haber publicado."""
+    try:
+        r = requests.get(f"{GRAPH}/{ig}/media", params={"fields": "id,caption,timestamp,permalink", "limit": 10,
+                                                         "access_token": token}, timeout=30).json()
+    except Exception:
+        return None
+    inicio = (descripcion or "")[:80].strip()
+    for m in r.get("data") or []:
+        try:
+            import calendar
+            hora = calendar.timegm(time.strptime(m.get("timestamp", "")[:19], "%Y-%m-%dT%H:%M:%S"))  # Meta da la hora en UTC
+        except Exception:
+            hora = desde
+        if inicio and (m.get("caption") or "").strip().startswith(inicio) and hora >= desde - 120:
+            return m.get("permalink") or "https://www.instagram.com/"
+    return None
+
+
+def _esperar_y_publicar(ig, contenedor, token, descripcion=""):
     for _ in range(90):
         st = _revisa(requests.get(f"{GRAPH}/{contenedor}", params={"fields": "status_code,status", "access_token": token}, timeout=30))
         if st.get("status_code") == "FINISHED":
@@ -147,9 +167,22 @@ def _esperar_y_publicar(ig, contenedor, token):
         time.sleep(5)
     else:
         raise RuntimeError("Instagram tardó demasiado en procesar el video")
-    p = _revisa(requests.post(f"{GRAPH}/{ig}/media_publish", data={"creation_id": contenedor, "access_token": token}, timeout=60))
-    link = _revisa(requests.get(f"{GRAPH}/{p['id']}", params={"fields": "permalink", "access_token": token}, timeout=30))
-    return link.get("permalink") or "https://www.instagram.com/"
+    antes = time.time()
+    try:
+        p = _revisa(requests.post(f"{GRAPH}/{ig}/media_publish", data={"creation_id": contenedor, "access_token": token}, timeout=60))
+    except Exception:
+        time.sleep(15)  # pudo publicarse aunque la respuesta no llegó: se revisa antes de dejar que se reintente
+        liga = ya_publicado(ig, token, descripcion, antes)
+        if liga:
+            return liga
+        raise
+    # desde aquí el reel YA está publicado: nada de lo que siga puede provocar otro intento
+    try:
+        link = _revisa(requests.get(f"{GRAPH}/{p['id']}", params={"fields": "permalink", "access_token": token}, timeout=30))
+        return link.get("permalink") or "https://www.instagram.com/"
+    except Exception:
+        print("Instagram publicó pero no dio la liga; se usa la liga general")
+        return "https://www.instagram.com/"
 
 
 RECETAS_IG = [
@@ -229,7 +262,7 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
     if url_propia:
         try:
             d = _revisa(requests.post(f"{GRAPH}/{ig}/media", data=dict(base, video_url=url_propia), timeout=60))
-            return _esperar_y_publicar(ig, d["id"], token)
+            return _esperar_y_publicar(ig, d["id"], token, descripcion)
         except Exception as err:
             print("Instagram desde la dirección del bot falló:", err)
     # camino 1: subida directa del archivo
@@ -240,7 +273,7 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
         datos = open(ruta_video, "rb").read()
         _revisa(requests.post(destino, headers={"Authorization": f"OAuth {token}", "offset": "0",
                                                 "file_size": str(len(datos))}, data=datos, timeout=600))
-        return _esperar_y_publicar(ig, contenedor, token)
+        return _esperar_y_publicar(ig, contenedor, token, descripcion)
     except Exception as err:
         print("Instagram directo falló:", err)
         if not usar_facebook:
@@ -249,6 +282,6 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
     url = _url_en_facebook(ruta_video)
     print("Instagram toma el video desde Facebook")
     d = _revisa(requests.post(f"{GRAPH}/{ig}/media", data=dict(base, video_url=url), timeout=60))
-    return _esperar_y_publicar(ig, d["id"], token)
+    return _esperar_y_publicar(ig, d["id"], token, descripcion)
 
 

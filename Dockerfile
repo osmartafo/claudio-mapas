@@ -9,5 +9,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Chromium sin ventana para dibujar las escenas 3D (three.js)
 RUN python -m playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 COPY . .
-ENV STORY_SALIDA=/app/videos PYTHONUNBUFFERED=1 STORY_MOTOR=diorama STORY_CALIDAD=rapida
+# sin STORY_SALIDA: los videos van a /data/videos cuando hay volumen, para que sus botones sigan sirviendo tras actualizar
+ENV PYTHONUNBUFFERED=1 STORY_MOTOR=diorama STORY_CALIDAD=rapida
 CMD ["python", "-m", "story.bot"]

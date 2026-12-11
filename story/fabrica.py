@@ -77,6 +77,11 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
     for m in (modo, modo_de(tema)):
         if generos.apagado(m):
             raise RuntimeError(generos.aviso(m))
+    try:
+        from . import datos
+        datos.limpiar_videos(SALIDA)  # el disco de Railway se llena si nunca se borran los mp4 viejos
+    except Exception as err:
+        print("limpieza de videos:", err)
     previa = None if nuevo else _previa(tema)
     carpeta = previa or os.path.join(SALIDA, nombre_carpeta(tema))
     os.makedirs(carpeta, exist_ok=True)

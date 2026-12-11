@@ -56,7 +56,8 @@ PALABRAS_MAPA = re.compile(r"\b(?:pais|paises|fronteras?|mapas?|imperios?|territ
 # "estado de" solo como lugar (Estado de México), no "estado de ánimo"
 ESTADO_DE = re.compile(r"\b[Ee]stado de (?!ánimo|animo|salud|cuenta|emergencia|alerta|coma|sitio|derecho)[A-ZÁÉÍÓÚa-z]")
 TERROR = re.compile(r"\b(?:corto de terror|historia de miedo|historia de terror|de terror|leyenda urbana|leyendas urbanas|"
-                    r"espantos?|(?:un|una|el|la|los|las) (?:fantasmas?|aparecidos?|aparecidas?))\b")
+                    r"espantos?|(?:un|una|el|la|los|las) (?:fantasmas?|aparecidos?|aparecidas?)|"
+                    r"(?:la )?leyenda de(?:l| la| los| las) (?:llorona|charro negro|nahual|chupacabras|mulata|callejon|nina|monja|tunel|panteon|casa))\b")
 AMOR = re.compile(r"\b(?:corto de amor|historia de amor|desamor|romance|romantic[oa]s?|corto romantico)\b")
 
 
@@ -87,7 +88,10 @@ def modo_de(tema):
         juntas = set(palabras) | {a + b for a, b in zip(palabras, palabras[1:])} | {a + b + c for a, b, c in zip(palabras, palabras[1:], palabras[2:])}
         # un país solo no basta (los billetes de Canadá son una curiosidad): hace falta que el tema sea de geografía o historia
         if juntas & modo_de._nombres and any(p in t for p in ("por qué ", "porque ", "cómo se ", "como se ", "dónde ", "donde ")) \
-                and any(p in t for p in (" mapa", " tierra", " forma", " tamaño", " límite", " limite", " separ", " divid", " dueño", " pertenece", " es de ", " no tiene ", " tiene tantos ", " habla")):
+                and any(p in t for p in (" mapa", " tierra", " forma", " tamaño", " límite", " limite", " separ", " divid", " dueño", " pertenece", " es de ", " no tiene ", " tiene tantos ", " habla",
+                                                  " perdio ", " perdió ", " vendio ", " vendió ",
+                                                  " invadio ", " invadió ", " se independiz", " se dividio ", " se dividió ", " se separo ",
+                                                  " se separó ", " conquist", " anex", " reclama", " cedio ", " cedió ")):
             return "mapas"
     except Exception:
         pass

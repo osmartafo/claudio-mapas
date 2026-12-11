@@ -480,7 +480,10 @@ class VideoTrabado(RuntimeError):
     """hacer_video pasó su tiempo límite. Su hilo no se puede matar, pero la cola se libera y se avisa."""
 
 
-LIMITE_VIDEO = float(os.environ.get("STORY_LIMITE_VIDEO_MIN", "60")) * 60
+# el relieve en 2 vCPU tarda unos 33 min en calidad rápida y casi 2 h en normal: el límite crece con la calidad
+_LIMITE_POR_CALIDAD = {"rapida": "90", "normal": "180", "maxima": "360"}
+LIMITE_VIDEO = float(os.environ.get("STORY_LIMITE_VIDEO_MIN")
+                     or _LIMITE_POR_CALIDAD.get(os.environ.get("STORY_CALIDAD", "rapida"), "90")) * 60
 
 
 async def hacer_con_limite(*args):

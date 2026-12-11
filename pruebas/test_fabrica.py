@@ -170,3 +170,21 @@ class TiposApagados(Base):
                 fabrica.hacer_video("Corto de amor: la playlist", aviso=lambda *a: None)
         cur.assert_not_called()
         esc.assert_not_called()
+
+
+class ModoDeTemasDelCanal(unittest.TestCase):
+    """Temas típicos del canal que no deben caer en otro tipo."""
+    def test_historia_de_paises_es_mapa(self):
+        from story.fabrica import modo_de
+        for t in ("¿Por qué México perdió Texas?", "¿Por qué México vendió La Mesilla?", "¿Por qué Guatemala reclama Belice?"):
+            self.assertEqual(modo_de(t), "mapas", t)
+
+    def test_leyendas_mexicanas_son_terror(self):
+        from story.fabrica import modo_de
+        for t in ("Leyenda de la Llorona", "La leyenda del Charro Negro"):
+            self.assertEqual(modo_de(t), "terror", t)
+
+    def test_cosas_de_casa_son_curiosidad(self):
+        from story.fabrica import modo_de
+        for t in ("¿Por qué los mapaches lavan su comida?", "¿Por qué Canadá compró tanto maíz?"):
+            self.assertEqual(modo_de(t), "curiosidades", t)

@@ -144,7 +144,7 @@ def categorias_para(objetos, guion=""):
     return elegidas if len(elegidas) >= 25 else todas
 
 
-MAX_BYTES_RAPIDO = int(os.environ.get("FRONTERAS_MODELO_MAX_MB", "15")) * 1_000_000
+MAX_BYTES_RAPIDO = int(os.environ.get("STORY_MODELO_MAX_MB", "15")) * 1_000_000
 
 
 def obtener(categoria, evitar=()):

@@ -7,7 +7,7 @@ import requests
 from json_repair import repair_json
 import json
 
-MODELO = os.environ.get("FRONTERAS_MODELO_CHARLA", "claude-haiku-5-5")
+MODELO = os.environ.get("STORY_MODELO_CHARLA", "claude-haiku-5-5")
 
 SISTEMA = """Eres el asistente de un canal de YouTube de shorts de curiosidades, cultura general y "por qué las cosas son como son",
 que también hace videos de historia y geografía con mapas. Hablas con el dueño del canal por Telegram, en español de México,

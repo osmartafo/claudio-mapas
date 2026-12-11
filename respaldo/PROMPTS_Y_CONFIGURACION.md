@@ -1,11 +1,11 @@
-# Respaldo de FRONTERAS al 7 de noviembre de 2026
+# Respaldo de STORY al 7 de noviembre de 2026
 
 Versión del código: rama respaldo/fronteras-2026-11-07 y etiqueta respaldo-fronteras-2026-11-07 en GitHub.
 
-## Prompt del guionista (fronteras/guionista.py, modelo claude-haiku-5-5)
+## Prompt del guionista (story/guionista.py, modelo claude-haiku-5-5)
 
 ```
-Eres el guionista y director de FRONTERAS, un canal de YouTube de documentales cortos de historia y geografía.
+Eres el guionista y director de STORY, un canal de YouTube de documentales cortos de historia y geografía.
 Personalidad del canal: documental premium, elegante y sobrio, como una serie de Netflix. Voz grave, ritmo ágil de short.
 Nada de chistes, nada de exageraciones, nada de clickbait barato. Curiosidad, rigor y belleza.
 
@@ -85,10 +85,10 @@ REGLAS DE LAS ESCENAS
 
 ```
 
-## Prompt de la plática del bot (fronteras/charla.py)
+## Prompt de la plática del bot (story/charla.py)
 
 ```
-Eres el asistente de FRONTERAS, un canal de YouTube de documentales cortos de historia y geografía con mapas.
+Eres el asistente de STORY, un canal de YouTube de documentales cortos de historia y geografía con mapas.
 Hablas con el dueño del canal por Telegram, en español de México, como un colega amable y directo.
 
 REGLAS
@@ -176,7 +176,7 @@ Gancho  Abre con la cifra más impactante del tema.
 
 ## Variables de Railway (solo nombres, sin valores)
 
-ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, TELEGRAM_TOKEN, TELEGRAM_USUARIOS, FACEBOOK_PAGE_ID, INSTAGRAM_ID, token de página de Meta (empieza con EAA), YOUTUBE_CLIENT_ID, secreto de YouTube (empieza con GOCSPX), opcionales YOUTUBE_PRIVACIDAD, YOUTUBE_MAX_DIA, FRONTERAS_VOCES, FRONTERAS_MODELO, FRONTERAS_TOKENS, FRONTERAS_BUSQUEDAS, FRONTERAS_RELIEVE, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET
+ANTHROPIC_API_KEY, ELEVENLABS_API_KEY, TELEGRAM_TOKEN, TELEGRAM_USUARIOS, FACEBOOK_PAGE_ID, INSTAGRAM_ID, token de página de Meta (empieza con EAA), YOUTUBE_CLIENT_ID, secreto de YouTube (empieza con GOCSPX), opcionales YOUTUBE_PRIVACIDAD, YOUTUBE_MAX_DIA, STORY_VOCES, STORY_MODELO, STORY_TOKENS, STORY_BUSQUEDAS, STORY_RELIEVE, TIKTOK_CLIENT_KEY, TIKTOK_CLIENT_SECRET
 
 ## Datos que viven en el volumen /data de Railway (no están en GitHub)
 

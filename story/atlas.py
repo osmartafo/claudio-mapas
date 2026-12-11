@@ -2,7 +2,7 @@
 
 El original mide 21600x10800 (60 px por grado). Se guarda cortado en cuadros de 30 grados para que cada video
 cargue solo la zona que usa, más una versión de 10800x5400 para las tomas lejanas.
-  python -m fronteras.atlas ruta/Mapa_mundial_fisico_21600.tif
+  python -m story.atlas ruta/Mapa_mundial_fisico_21600.tif
 """
 import os, sys
 import numpy as np

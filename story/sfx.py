@@ -1,4 +1,4 @@
-"""Efectos de sonido de FRONTERAS, hechos aquí mismo (nada de bancos de sonido).
+"""Efectos de sonido de STORY, hechos aquí mismo (nada de bancos de sonido).
 
 whoosh  cada cambio de toma
 golpe   cuando entra un dibujo o cambia la época

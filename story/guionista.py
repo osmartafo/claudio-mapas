@@ -1,9 +1,9 @@
-"""El guionista de FRONTERAS: convierte un tema en guion verificado + escenas, en una sola llamada a Claude."""
+"""El guionista de STORY: convierte un tema en guion verificado + escenas, en una sola llamada a Claude."""
 import json, os, re
 from json_repair import repair_json
 import anthropic
 
-MODELO = os.environ.get("FRONTERAS_MODELO", "claude-haiku-5-5")
+MODELO = os.environ.get("STORY_MODELO", "claude-haiku-5-5")
 
 DOPAMINA = """ESTRUCTURA DOPAMÍNICA (retención segundo a segundo, la regla que manda sobre todo lo demás)
 - 0 a 2 segundos: el gancho ABRE UN BUCLE de curiosidad que el cerebro necesita cerrar (algo imposible, una amenaza,
@@ -31,7 +31,7 @@ LECCIONES DE REELS (escalera de dopamina)
 - Marca en "revelacion" las 2 o 3 palabras EXACTAS donde cae la respuesta más fuerte: ahí entra un sonido que sube."""
 
 
-SISTEMA = """Eres el guionista y director de FRONTERAS, un canal de YouTube de documentales cortos de historia y geografía.
+SISTEMA = """Eres el guionista y director de STORY, un canal de YouTube de documentales cortos de historia y geografía.
 Personalidad del canal: documental premium, elegante y sobrio, como una serie de Netflix. Voz grave, ritmo ágil de short.
 Nada de chistes, nada de exageraciones, nada de clickbait barato. Curiosidad, rigor y belleza.
 
@@ -218,7 +218,7 @@ def _escribir(tema, api_key=None, estilo_texto="", modo="mapas", busquedas=None)
     mensajes = [{"role": "user", "content": f"Tema del video: {tema}\n\n{estilo_texto}".strip()}]
     # se pide en streaming: con un tope alto de salida la API lo exige y nunca se queda corto el guion
     sistema = SISTEMA_CURIOSIDADES if modo == "curiosidades" else SISTEMA
-    r = _una_llamada(cliente, sistema, mensajes[0]["content"], int(os.environ.get("FRONTERAS_TOKENS", "32000")), True, busquedas)
+    r = _una_llamada(cliente, sistema, mensajes[0]["content"], int(os.environ.get("STORY_TOKENS", "32000")), True, busquedas)
     texto = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
     i = texto.find("{")
     if i < 0:
@@ -362,10 +362,10 @@ def _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas):
     params = dict(model=MODELO, max_tokens=max_tokens, messages=[{"role": "user", "content": contenido}],
                   system=[{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}])
     if buscar:
-        params["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": busquedas or int(os.environ.get("FRONTERAS_BUSQUEDAS", "3"))}]
+        params["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": busquedas or int(os.environ.get("STORY_BUSQUEDAS", "3"))}]
     if _ESFUERZO_OK["valor"]:
         # esfuerzo bajo: el modelo piensa poco y gasta sus tokens en el JSON (antes se le iban pensando y se cortaba)
-        params["extra_body"] = {"output_config": {"effort": os.environ.get("FRONTERAS_ESFUERZO", "low")}}
+        params["extra_body"] = {"output_config": {"effort": os.environ.get("STORY_ESFUERZO", "low")}}
     try:
         with cliente.messages.stream(**params) as flujo:
             return flujo.get_final_message()
@@ -404,7 +404,7 @@ def escribir_curiosidad(tema, api_key=None, estilo_texto="", aviso=lambda *a: No
     """Tres pasos: esqueleto y guion (con búsqueda), auditoría Zepfilms que reescribe, y dirección 3D con modelos reales."""
     cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
     base = _llamar(cliente, PASO_GUION, f"Tema del video: {tema}\n\n{estilo_texto}".strip(), 6000, buscar=True,
-                   busquedas=int(os.environ.get("FRONTERAS_BUSQUEDAS_CURIOSIDAD", "2")))
+                   busquedas=int(os.environ.get("STORY_BUSQUEDAS_CURIOSIDAD", "2")))
     if not base.get("guion"):
         raise ValueError("El guionista no devolvió el guion. Intenta de nuevo.")
     aviso("Auditando el guion")

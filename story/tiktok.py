@@ -6,7 +6,7 @@ Variables en Railway
                                             https://osmartafo.github.io/claudio-mapas/tiktok.html)
 
 Conexión (una sola vez): con /tiktok el bot manda un enlace, el dueño entra con la cuenta del canal,
-TikTok lo regresa a la página de FRONTERAS, que muestra la dirección completa para copiarla y pegársela al bot.
+TikTok lo regresa a la página de STORY, que muestra la dirección completa para copiarla y pegársela al bot.
 Mientras TikTok no audite la app, todo lo que se sube queda visible solo para el dueño (SELF_ONLY).
 """
 import json, math, os, re, time, urllib.parse
@@ -41,12 +41,12 @@ def configurado():
 
 def enlace_conexion():
     k, _ = _cliente()
-    q = {"client_key": k, "scope": ALCANCE, "response_type": "code", "redirect_uri": REDIRECCION, "state": "fronteras-tt"}
+    q = {"client_key": k, "scope": ALCANCE, "response_type": "code", "redirect_uri": REDIRECCION, "state": "story-tt"}
     return "https://www.tiktok.com/v2/auth/authorize/?" + urllib.parse.urlencode(q)
 
 
 def parece_respuesta(texto):
-    return "fronteras-tt" in texto and "code=" in texto
+    return ("story-tt" in texto or "fronteras-tt" in texto) and "code=" in texto
 
 
 def _token(datos):

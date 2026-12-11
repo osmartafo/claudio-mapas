@@ -21,7 +21,7 @@ _publicos = {}  # nombre aleatorio -> (ruta, vence): videos que Instagram descar
 def compartir_video(ruta, minutos=120):
     """Deja el video disponible unas horas en https://DOMINIO/v/<nombre aleatorio>.mp4 para que Instagram lo descargue."""
     import secrets
-    dominio = os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("FRONTERAS_DOMINIO")
+    dominio = os.environ.get("RAILWAY_PUBLIC_DOMAIN") or os.environ.get("STORY_DOMINIO")
     if not dominio:
         return None
     nombre = secrets.token_urlsafe(24)

@@ -1,4 +1,4 @@
-"""Looks gráficos completos de FRONTERAS, sacados de referencias de diseño editorial.
+"""Looks gráficos completos de STORY, sacados de referencias de diseño editorial.
 
 Un look cambia todo el lenguaje visual del video, no solo el color:
   el fondo (papel, tapete de corte, risografía, muro de texto, collage),

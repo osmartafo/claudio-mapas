@@ -1,6 +1,6 @@
 """Relieve en alta resolución para cada video.
 
-El mapa base del mundo (base_fronteras.jpg) mide 30 pixeles por grado y se pixelea al acercar la cámara.
+El mapa base del mundo (base_story.jpg) mide 30 pixeles por grado y se pixelea al acercar la cámara.
 Aquí se baja la elevación real del terreno solo de la zona que el video necesita (AWS Terrain Tiles,
 formato terrarium, datos abiertos, sin llave) y se dibuja un relieve sombreado nítido con los colores
 del canal. Se arma por capas: cada nivel de zoom cubre las escenas que lo necesitan, y se funde con el
@@ -12,9 +12,9 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
 
-URL = os.environ.get("FRONTERAS_TESELAS", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png")
-CACHE = os.environ.get("FRONTERAS_CACHE_TESELAS", "/data/teselas" if os.path.isdir("/data") else "/tmp/teselas")  # en /data se reusan entre videos
-MAX_TESELAS = int(os.environ.get("FRONTERAS_MAX_TESELAS", "140"))  # por capa
+URL = os.environ.get("STORY_TESELAS", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png")
+CACHE = os.environ.get("STORY_CACHE_TESELAS", "/data/teselas" if os.path.isdir("/data") else "/tmp/teselas")  # en /data se reusan entre videos
+MAX_TESELAS = int(os.environ.get("STORY_MAX_TESELAS", "140"))  # por capa
 Z_MAX = 8
 BASE_DENS = 30.0  # pixeles por grado del mapa base
 
@@ -61,7 +61,7 @@ def _bajar(t, sesion):
 def _mosaico(lista, aviso=print):
     import requests
     s = requests.Session()
-    s.headers["User-Agent"] = "fronteras-mapas/1.0"
+    s.headers["User-Agent"] = "story-mapas/1.0"
     if not _bajar(lista[len(lista) // 2], s)[1]:  # si la primera no baja, no hay red: no se pierde tiempo con las demás
         raise RuntimeError("sin acceso al servidor de relieve")
     with ThreadPoolExecutor(16) as ex:

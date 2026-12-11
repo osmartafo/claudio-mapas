@@ -1,4 +1,4 @@
-"""Motor de video de FRONTERAS.
+"""Motor de video de STORY.
 
 Convierte una especificación (guion + escenas en JSON) y los tiempos de la voz en un video
 de documental con mapas en relieve. Todo se dibuja como función del tiempo.
@@ -38,7 +38,7 @@ FUENTES = f"{RAIZ}/assets/fuentes"
 FPS = 30
 FPS_3D = 15  # las escenas 3D se dibujan a 15 cuadros por segundo (la mitad de trabajo) y cada cuadro se repite
 
-# ---------------- identidad FRONTERAS ----------------
+# ---------------- identidad STORY ----------------
 NOCHE = "#07090C"
 MARFIL = "#EDE6D6"
 ORO = "#C9A45C"
@@ -243,7 +243,7 @@ def parte_lineas(f, s, maximo, espacio=0.0):
 
 def bloque(s, nombre, tam, tam_min, ancho, max_lineas=2, espacio_rel=0.0):
     """Ajusta un texto a una caja: parte en líneas y baja el tamaño hasta que cabe completo.
-    Regla de oro de FRONTERAS, ningún texto se sale de la pantalla."""
+    Regla de oro de STORY, ningún texto se sale de la pantalla."""
     s = " ".join(str(s).split())
     while True:
         f = fuente(nombre, tam)
@@ -372,7 +372,7 @@ class Short:
         self.ANCHO_SEGURO = 860 if vertical else 1560
         self.K = math.cos(math.radians(spec.get("latitud_media", 30)))
         self.geo = Geo(self.K)
-        ruta_base = f"{DATOS}/{self.L.get('base', 'base_fronteras.jpg')}"
+        ruta_base = f"{DATOS}/{self.L.get('base', 'base_story.jpg')}"
         self.base = _base_lista(ruta_base, self._tinte, f"{self.clave_look}:{est.get('paleta', '')}")
         if self.base is None:  # si no se pudo preparar, se dibuja como antes (más lento pero correcto)
             self.base = skia.Image.open(ruta_base)
@@ -384,12 +384,12 @@ class Short:
         self._resolver()
         self._grano = self._hacer_grano()
         self.capas_relieve = []
-        if os.environ.get("FRONTERAS_RELIEVE", "1") != "0":
+        if os.environ.get("STORY_RELIEVE", "1") != "0":
             try:
                 from . import relieve
                 from PIL import Image as _PI
                 _PI.MAX_IMAGE_PIXELS = None
-                base_pil = _PI.open(f"{DATOS}/base_fronteras.jpg").convert("RGB")
+                base_pil = _PI.open(f"{DATOS}/base_story.jpg").convert("RGB")
                 for rgba, caja in relieve.capas([e["camara"] for e in self.escenas], self.K, base_pil, self.W, self.H,
                                                    modo=self.L.get("relieve", "noche")):
                     img = skia.Image.fromarray(rgba, colorType=skia.kRGBA_8888_ColorType, alphaType=skia.kUnpremul_AlphaType)

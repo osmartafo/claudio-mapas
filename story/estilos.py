@@ -1,4 +1,4 @@
-"""Variedad de FRONTERAS sin gastar más créditos.
+"""Variedad de STORY sin gastar más créditos.
 
 Cada video combina, al azar pero sin repetir lo reciente:
   un cerebro (cómo escribe el guionista),
@@ -54,7 +54,7 @@ CEREBROS = {
 }
 
 # ---------------- voces ----------------
-# id de ElevenLabs y ajustes. Se agregan más con la variable FRONTERAS_VOCES (ids separados por coma)
+# id de ElevenLabs y ajustes. Se agregan más con la variable STORY_VOCES (ids separados por coma)
 VOCES = [
     {"id": "tBkfgTXKnmHoYewBvh7e", "nombre": "Eduardo"},
     {"id": "JBFqnCBsd6RMkjVDRZzb", "nombre": "George"},
@@ -82,7 +82,7 @@ GRAFICOS = {
 
 
 def _voces():
-    extra = [v.strip() for v in os.environ.get("FRONTERAS_VOCES", "").split(",") if v.strip()]
+    extra = [v.strip() for v in os.environ.get("STORY_VOCES", "").split(",") if v.strip()]
     lista = list(VOCES) + [{"id": v, "nombre": f"Voz {v[:5]}"} for v in extra if v not in {x["id"] for x in VOCES}]
     return lista
 

@@ -1,4 +1,4 @@
-"""Música original de FRONTERAS, generada por código (sin licencias de terceros).
+"""Música original de STORY, generada por código (sin licencias de terceros).
 
 Fondo orquestal suave: dron grave, colchón de cuerdas y notas de piano espaciadas, con reverberación.
 Cada video tiene su propia variación (semilla) para que no suenen todos iguales.

@@ -1,4 +1,4 @@
-"""B-roll animado de FRONTERAS: dibujos de línea que se arman solos.
+"""B-roll animado de STORY: dibujos de línea que se arman solos.
 
 Cada motivo es una función dibujar(c, cx, cy, s, u, t) donde
   (cx, cy)  centro del dibujo en píxeles

@@ -1,13 +1,13 @@
-"""Voz de FRONTERAS con ElevenLabs: una sola toma, con el segundo exacto de cada palabra.
+"""Voz de STORY con ElevenLabs: una sola toma, con el segundo exacto de cada palabra.
 
 Usa el endpoint "with-timestamps", así no hace falta transcribir después (ahorra créditos y tiempo).
 """
 import base64, json, logging, os
 import requests
 
-VOZ = os.environ.get("FRONTERAS_VOZ", "tBkfgTXKnmHoYewBvh7e")  # Eduardo, español mexicano
-VOZ_RESPALDO = os.environ.get("FRONTERAS_VOZ_RESPALDO", "JBFqnCBsd6RMkjVDRZzb")  # voz base de ElevenLabs, multilingüe
-MODELO = os.environ.get("FRONTERAS_MODELO_VOZ", "eleven_v3")
+VOZ = os.environ.get("STORY_VOZ", "tBkfgTXKnmHoYewBvh7e")  # Eduardo, español mexicano
+VOZ_RESPALDO = os.environ.get("STORY_VOZ_RESPALDO", "JBFqnCBsd6RMkjVDRZzb")  # voz base de ElevenLabs, multilingüe
+MODELO = os.environ.get("STORY_MODELO_VOZ", "eleven_v3")
 MODELOS = [MODELO, "eleven_v4", "eleven_multilingual_v2"]
 
 
@@ -93,7 +93,7 @@ REPARTO = {
     "mujer_madura":      ["z1ngDYs2H24Xsd8ts3az", "hHjbwzYZW17oh0p05AKv", "XrExE9yKIg1WjnnlVkGX"],
     "nino":              ["kKcRoM4gR6HLJt6Zupbs", "pC0w7bOSDTlgiOCrNBX3", "tBkfgTXKnmHoYewBvh7e"],
 }
-EXTRA = os.environ.get("FRONTERAS_REPARTO")  # JSON opcional {"mujer_joven": ["id", ...]} para cambiar el reparto sin tocar código
+EXTRA = os.environ.get("STORY_REPARTO")  # JSON opcional {"mujer_joven": ["id", ...]} para cambiar el reparto sin tocar código
 if EXTRA:
     try:
         REPARTO.update(json.loads(EXTRA))

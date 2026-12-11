@@ -66,7 +66,7 @@ def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
     import time
     from concurrent.futures import ProcessPoolExecutor, wait
     import multiprocessing as mp
-    n = max(1, min(len(trabajos), int(os.environ.get("FRONTERAS_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
+    n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
     lotes = [[] for _ in range(n)]
     for k, tr in enumerate(sorted(trabajos, key=lambda x: -x[1])):
         min(lotes, key=lambda l: sum(x[1] for x in l)).append(tr)

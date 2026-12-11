@@ -1,8 +1,8 @@
-"""FRONTERAS de principio a fin: tema  ->  guion verificado  ->  voz  ->  música  ->  video.
+"""STORY de principio a fin: tema  ->  guion verificado  ->  voz  ->  música  ->  video.
 
 Uso:
-    python -m fronteras.fabrica "por qué Bolivia no tiene mar"
-    python -m fronteras.fabrica "..." --horizontal
+    python -m story.fabrica "por qué Bolivia no tiene mar"
+    python -m story.fabrica "..." --horizontal
 """
 from . import marca
 import json, os, re, sys, time, unicodedata
@@ -11,7 +11,7 @@ from . import guionista, voz, musica, sfx, estilos, generos
 from .motor import Short, Voz
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SALIDA = os.environ.get("FRONTERAS_SALIDA") or ("/data/videos" if os.path.isdir("/data") else f"{RAIZ}/videos")
+SALIDA = os.environ.get("STORY_SALIDA") or ("/data/videos" if os.path.isdir("/data") else f"{RAIZ}/videos")
 
 
 def _slug(tema):

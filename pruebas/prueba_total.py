@@ -11,10 +11,10 @@ import json, os, shutil, subprocess, sys, tempfile, time, traceback
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RAIZ)
-os.environ.setdefault("FRONTERAS_RELIEVE", "0")
-os.environ.setdefault("FRONTERAS_3D_PROCESOS", "2")
+os.environ.setdefault("STORY_RELIEVE", "0")
+os.environ.setdefault("STORY_3D_PROCESOS", "2")
 SALIDA = tempfile.mkdtemp(prefix="prueba_total_")
-os.environ["FRONTERAS_SALIDA"] = SALIDA
+os.environ["STORY_SALIDA"] = SALIDA
 
 
 def cargar(n):
@@ -55,7 +55,7 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
 
 
 def preparar_simulacion():
-    from fronteras import guionista, guion_ficcion, voz, motor
+    from story import guionista, guion_ficcion, voz, motor
     guionista._llamar = claude_falso
     guion_ficcion._llamar = claude_falso
     voz.generar = voz_falsa
@@ -78,10 +78,10 @@ def revisar_video(ruta, minimo=5.0):
 
 
 def revisar_bot():
-    from fronteras import bot, fabrica
+    from story import bot, fabrica
     textos = [b for fila in bot.TECLADO.keyboard for b in fila]
     assert len(textos) == len({b.text for b in textos}), "botones repetidos en el menú"
-    from fronteras import generos
+    from story import generos
     for b in (bot.B_CURIOSIDAD, bot.B_MAPA, bot.B_TERROR, bot.B_AMOR):
         assert (b in bot.TIPOS) != generos.apagado({bot.B_AMOR: "amor"}.get(b)), b
     if generos.apagado("amor"):
@@ -95,7 +95,7 @@ def revisar_bot():
              "Esa ranura de tu llave no está de adorno": "curiosidades"}
     for tema, esperado in casos.items():
         assert fabrica.modo_de(tema) == esperado, f"modo_de({tema!r}) dio {fabrica.modo_de(tema)}, esperaba {esperado}"
-    from fronteras import banco_temas
+    from story import banco_temas
     for lista, modo in ((banco_temas.TERROR, "terror"), (banco_temas.AMOR, "amor")):
         for t in lista:
             assert fabrica.modo_de(t) == modo, t
@@ -137,7 +137,7 @@ class _AppFalsa:
 def revisar_piloto():
     """El piloto completo: elige tema, produce, 'publica' (simulado) y manda el video al chat."""
     import asyncio
-    from fronteras import bot, ajustes, charla
+    from story import bot, ajustes, charla
     for n in ajustes.OPCIONES_POR_DIA:  # horarios válidos para cada opción de videos al día
         h = ajustes.horario(n)
         assert len(h) == n and h == sorted(h) and all(0 <= m < 24 * 60 for m in h), (n, h)
@@ -157,10 +157,10 @@ def revisar_piloto():
 
 def main():
     preparar_simulacion()
-    from fronteras import fabrica
+    from story import fabrica
     pedidos = {"curiosidades": "Esa tapita de tu guitarra no está de adorno", "mapas": "México perdido",
                "terror": "Corto de terror: el taquero que cierra a las dos", "amor": "Corto de amor: la playlist"}
-    from fronteras import generos
+    from story import generos
     solo = sys.argv[1:] or [m for m in pedidos if not generos.apagado(m)] + ["piloto"]
     fallas = []
     try:

@@ -1,7 +1,7 @@
 """Mapa a color natural, estilo satélite, para el look Satélite.
 
 Color: Blue Marble de la NASA (dominio público), 4096x2048, que viene en el paquete three-globe.
-Nitidez: el relieve de base_fronteras.jpg (30 px por grado) y la costa exacta de Natural Earth.
+Nitidez: el relieve de base_story.jpg (30 px por grado) y la costa exacta de Natural Earth.
 Se corre una sola vez y deja:
   assets/datos/satelite_tierra.jpg  color de tierra extendido hacia el mar (para costas nítidas)
   assets/datos/satelite_mar.jpg     color de mar extendido hacia la tierra
@@ -75,7 +75,7 @@ def preparar(forzar=False):
     Image.fromarray((np.clip(mar, 0, 1) * 255).astype(np.uint8)).save(f"{D}/satelite_mar.jpg", quality=92)
 
     # mundo en 10800x5400: color de la foto, relieve y costa nítidos
-    relieve = Image.open(f"{D}/base_fronteras.jpg").convert("L")
+    relieve = Image.open(f"{D}/base_story.jpg").convert("L")
     W, H = relieve.size
     m_alta = mascara_tierra(W, H).filter(ImageFilter.GaussianBlur(0.7))
     T = Image.open(f"{D}/satelite_tierra.jpg").resize((W, H), Image.BICUBIC)

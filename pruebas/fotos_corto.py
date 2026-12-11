@@ -12,7 +12,7 @@ sys.path.insert(0, RAIZ)
 
 
 def modelos(corto):
-    from fronteras import catalogo
+    from story import catalogo
     sets = corto.get("sets") or {}
     genero = corto.get("genero") or ("terror" if "TERROR" in json.dumps(corto)[:3000].upper() else "amor")
     out = []
@@ -53,7 +53,7 @@ def modelos(corto):
 
 def main():
     from playwright.sync_api import sync_playwright
-    from fronteras import tres
+    from story import tres
     ruta = sys.argv[1]
     salida = sys.argv[2] if len(sys.argv) > 2 else "/tmp/fotos_corto.png"
     corto = json.load(open(ruta))

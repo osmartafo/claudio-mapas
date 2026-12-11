@@ -14,7 +14,7 @@ import requests
 
 REDIRECCION = "http://localhost:8765"
 ALCANCE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
-CARPETA = os.environ.get("FRONTERAS_DATOS") or ("/data" if os.path.isdir("/data") else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+CARPETA = os.environ.get("STORY_DATOS") or ("/data" if os.path.isdir("/data") else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ARCHIVO = os.path.join(CARPETA, "youtube.json")
 
 

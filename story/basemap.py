@@ -1,6 +1,6 @@
-"""Prepara el mapa base de Fronteras: relieve real (Natural Earth, dominio público) con el color del canal.
+"""Prepara el mapa base de STORY: relieve real (Natural Earth, dominio público) con el color del canal.
 
-Se corre una sola vez. Toma assets/datos/shadedrelief.jpg y deja assets/datos/base_fronteras.jpg
+Se corre una sola vez. Toma assets/datos/shadedrelief.jpg y deja assets/datos/base_story.jpg
 """
 import os
 import numpy as np
@@ -9,7 +9,7 @@ from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORIGEN = f"{RAIZ}/assets/datos/shadedrelief.jpg"
-DESTINO = f"{RAIZ}/assets/datos/base_fronteras.jpg"
+DESTINO = f"{RAIZ}/assets/datos/base_story.jpg"
 
 
 def preparar(forzar=False):

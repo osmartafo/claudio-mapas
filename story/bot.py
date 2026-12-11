@@ -1,4 +1,4 @@
-"""Bot de Telegram de FRONTERAS.
+"""Bot de Telegram de STORY.
 
 Platica contigo por texto o nota de voz, te propone ideas como botones y produce los videos.
 """
@@ -928,7 +928,7 @@ async def cmd_youtube(update, ctx):
         return
     await update.message.reply_text(
         "▶️ <b>Conectar YouTube</b>\n\n"
-        "1. Abre el enlace y entra con la cuenta dueña del canal de FRONTERAS\n"
+        "1. Abre el enlace y entra con la cuenta dueña del canal de STORY\n"
         "2. Si Google dice que la app no está verificada, toca <b>Continuar</b>\n"
         "3. Acepta los permisos\n"
         "4. Vas a llegar a una página que no carga. Copia la dirección completa de esa página y pégamela aquí\n\n"
@@ -1072,7 +1072,7 @@ async def cmd_tiktok(update, ctx):
         return
     await update.message.reply_text(
         "🎵 <b>Conectar TikTok</b>\n\n1. Abre el enlace y entra con la cuenta de TikTok del canal\n2. Acepta los permisos\n"
-        "3. Vas a llegar a una página de FRONTERAS. Toca Copiar y pégame aquí lo que copiaste\n\n"
+        "3. Vas a llegar a una página de STORY. Toca Copiar y pégame aquí lo que copiaste\n\n"
         f'<a href="{e(tiktok.enlace_conexion())}">👉 Conectar mi TikTok</a>',
         parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 

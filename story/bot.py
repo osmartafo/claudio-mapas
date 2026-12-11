@@ -405,7 +405,7 @@ async def inicio(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              "🧩 Curiosidades en 3D   🗺️ Historia con mapas\n"
              + ("👻 Cortos de terror\n\n" if generos.apagado("amor") else "👻 Cortos de terror   💘 Cortos de amor\n\n") +
              "💡 Te propongo ideas y las eliges con un toque\n"
-             "🎬 Escribo con el método Zepfilms, grabo las voces y animo\n"
+             "🎬 Investigo, escribo con método propio, grabo las voces y animo\n"
              "🚀 Lo publico en Facebook, Instagram, YouTube y TikTok\n"
              "🎨 Eliges look, narrador y voz con botones\n"
              "🤖 Con el piloto automático hago y publico videos solo\n\n"
@@ -1029,7 +1029,7 @@ def texto_auditoria(spec):
 
 
 async def cmd_esqueleto(update, ctx):
-    """/esqueleto tema: arma escaleta y guion con el método Zepfilms, sin hacer video ni gastar en voz."""
+    """/esqueleto tema: investiga y arma escaleta y guion con el Método Eslabón, sin hacer video ni gastar en voz."""
     if not autorizado(update):
         return
     tema = " ".join(ctx.args)
@@ -1039,7 +1039,8 @@ async def cmd_esqueleto(update, ctx):
     aviso = await update.message.reply_text("📝 Armando el esqueleto y auditándolo…")
     try:
         base = await asyncio.to_thread(guionista.esqueleto, tema)
-        aud = await asyncio.to_thread(guionista.auditar_texto, base.get("guion", ""))
+        # el esqueleto ya trae la revisión en código del Método Eslabón: no se paga otra llamada para auditarlo
+        aud = base.get("auditoria") or await asyncio.to_thread(guionista.auditar_texto, base.get("guion", ""))
         spec = dict(base, guion=aud.get("guion") or base.get("guion"), auditoria=aud)
         await aviso.edit_text(texto_auditoria(spec), parse_mode=ParseMode.HTML)
     except Exception as err:
@@ -1048,14 +1049,14 @@ async def cmd_esqueleto(update, ctx):
 
 
 async def cmd_auditar(update, ctx):
-    """/auditar + guion pegado: diagnóstico Zepfilms y versión reescrita."""
+    """/auditar + guion pegado: revisión del Método Eslabón y versión reescrita."""
     if not autorizado(update):
         return
     texto = update.message.text.partition(" ")[2].strip()
     if len(texto.split()) < 15:
         await update.message.reply_text("Pégame el guion después del comando. Ejemplo\n/auditar Esa tapita de tu guitarra no está de adorno…")
         return
-    aviso = await update.message.reply_text("🩺 Auditando con el método Zepfilms…")
+    aviso = await update.message.reply_text("🩺 Auditando con el Método Eslabón…")
     try:
         aud = await asyncio.to_thread(guionista.auditar_texto, texto)
         await aviso.edit_text(texto_auditoria({"auditoria": aud, "guion": aud.get("guion")}), parse_mode=ParseMode.HTML)

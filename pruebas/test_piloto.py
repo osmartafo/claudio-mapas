@@ -1,0 +1,154 @@
+"""Piloto automático: horarios, no publicar dos veces, sobrevivir errores, temas sin repetir y cupo de YouTube."""
+from pruebas import _entorno
+from pruebas._entorno import Base, BotTG, correr
+import datetime as _dt, os, types, unittest
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+from story import bot, ajustes, charla, guionista, banco_temas
+
+
+class Alto(Exception):
+    """Corta el ciclo infinito del piloto después de unas vueltas."""
+
+
+def reloj(hora, minuto):
+    class Fijo(_dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _dt.datetime(2026, 12, 11, hora, minuto, tzinfo=ZoneInfo("America/Mexico_City"))
+    return Fijo
+
+
+class Ciclo(Base):
+    def correr_ciclo(self, hora, minuto, vueltas=3, piloto_uno=None):
+        llamadas = {"sleep": 0}
+
+        async def dormir(seg):
+            llamadas["sleep"] += 1
+            if llamadas["sleep"] > vueltas:
+                raise Alto()
+
+        uno = piloto_uno or mock.AsyncMock()
+        app = types.SimpleNamespace(bot=BotTG())
+        with mock.patch("datetime.datetime", reloj(hora, minuto)), mock.patch.object(bot.asyncio, "sleep", dormir), \
+                mock.patch.object(bot, "piloto_uno", uno):
+            with self.assertRaises(Alto):
+                correr(bot.piloto_ciclo(app))
+        return uno
+
+    def test_produce_una_sola_vez_por_turno(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        uno = self.correr_ciclo(11, 5, vueltas=4)
+        self.assertEqual(uno.await_count, 1)
+        self.assertIn("2026-12-11 11:00", ajustes.piloto()["ultimo"])
+
+    def test_tras_reiniciar_no_repite_el_turno(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        self.correr_ciclo(11, 5)
+        self.assertEqual(self.correr_ciclo(11, 40).await_count, 0)
+
+    def test_apagado_no_produce(self):
+        ajustes.fijar_piloto(activo=False, chat=111)
+        self.assertEqual(self.correr_ciclo(11, 5).await_count, 0)
+
+    def test_respeta_el_horario_y_la_tolerancia(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        self.assertEqual(self.correr_ciclo(10, 59).await_count, 0)
+        self.assertEqual(self.correr_ciclo(12, 31).await_count, 0)  # más de 90 minutos tarde
+        self.assertEqual(self.correr_ciclo(12, 30).await_count, 1)
+
+    def test_no_empieza_si_hay_un_video_en_curso(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        with mock.patch.object(bot.cola, "locked", return_value=True):
+            self.assertEqual(self.correr_ciclo(11, 5).await_count, 0)
+
+    def test_sobrevive_a_una_excepcion(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=2)
+        uno = mock.AsyncMock(side_effect=[RuntimeError("se cayó"), None])
+        with self.assertLogs(level="ERROR"):
+            self.correr_ciclo(11, 5, vueltas=2, piloto_uno=uno)
+            self.correr_ciclo(19, 5, vueltas=2, piloto_uno=uno)
+        self.assertEqual(uno.await_count, 2)
+
+
+class Uno(Base):
+    def setUp(self):
+        super().setUp()
+        self.video = os.path.join(self.tmp, "v.mp4")
+        open(self.video, "wb").write(b"\x00" * 100)
+        self.app = types.SimpleNamespace(bot=BotTG())
+        self.publicados = []
+        for p in (mock.patch.dict(bot.hechos, clear=True), mock.patch.dict(bot.contador),
+                  mock.patch.object(bot.facebook, "configurado", return_value=True),
+                  mock.patch.object(bot.youtube, "configurado", return_value=True),
+                  mock.patch.object(bot.tiktok, "configurado", return_value=False),
+                  mock.patch.object(bot.facebook, "publicar_reel", side_effect=lambda v, t: self.publicados.append("fb") or "https://fb/1"),
+                  mock.patch.object(bot.facebook, "publicar_instagram", side_effect=lambda v, t: self.publicados.append("ig") or "https://ig/1"),
+                  mock.patch.object(bot.youtube, "subir", side_effect=lambda v, t, p=None: self.publicados.append("yt") or "https://yt/1")):
+            p.start()
+            self.addCleanup(p.stop)
+        ajustes.fijar_piloto(activo=True, chat=111)
+
+    def hacer(self, *a):
+        return self.video, "Título\n\nDesc"
+
+    def test_usa_la_reserva_sin_repetir_y_publica(self):
+        ajustes.anotar_tema("Ya hecho")
+        ajustes.guardar_ideas_piloto(["Ya hecho", "Esa ranura de tu llave no está de adorno"])
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, mock.patch.object(charla, "responder") as resp:
+            correr(bot.piloto_uno(self.app, 111))
+        resp.assert_not_called()
+        self.assertEqual(hv.call_args.args[0], "Esa ranura de tu llave no está de adorno")
+        self.assertEqual(sorted(self.publicados), ["fb", "ig", "yt"])
+        self.assertIn("Esa ranura de tu llave no está de adorno", ajustes.temas_hechos())
+        self.assertTrue(any(t == "video" for t, *_ in self.app.bot.enviados))
+
+    def test_pide_ideas_y_guarda_las_sobrantes(self):
+        ideas = ["¿Por qué el pan se pone duro?", "¿Por qué bostezamos?", "Corto de amor: no se usa"]
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
+                mock.patch.object(charla, "responder", return_value=("ok", None, ideas)):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(hv.call_args.args[0], ideas[0])
+        self.assertEqual(ajustes.sacar_idea_piloto(set()), ideas[1])
+        self.assertIsNone(ajustes.sacar_idea_piloto(set()), "las ideas de un tipo apagado no se guardan")
+
+    def test_si_la_ia_falla_usa_el_banco(self):
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
+                mock.patch.object(charla, "responder", side_effect=RuntimeError("sin red")), self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertIn(hv.call_args.args[0], banco_temas.CURIOSIDADES + banco_temas.MAPAS)
+
+    def test_respeta_el_cupo_diario_de_youtube(self):
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        hoy = bot.time.strftime("%Y-%m-%d")
+        for _ in range(bot.YT_MAX_DIA):
+            ajustes.contar_hoy("yt", hoy)
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertNotIn("yt", self.publicados)
+
+    def test_si_el_video_falla_dos_veces_avisa_y_no_publica(self):
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        with mock.patch.object(bot, "hacer_video", side_effect=RuntimeError("ffmpeg falló")) as hv, self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(hv.call_count, 2)
+        self.assertEqual(hv.call_args_list[1].args[3], False, "el segundo intento reusa lo pagado")
+        self.assertEqual(self.publicados, [])
+        self.assertFalse(bot.cola.locked())
+
+    @unittest.expectedFailure  # error #10
+    def test_si_falla_el_guion_no_se_paga_dos_veces(self):
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        with mock.patch.object(guionista, "escribir_curiosidad", side_effect=ValueError("El director no armó suficientes escenas")) as cur, \
+                self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(cur.call_count, 1, "el segundo intento vuelve a escribir y cobrar el guion completo")
+
+    @unittest.expectedFailure  # error #17
+    def test_una_subida_fallida_no_gasta_el_cupo_de_youtube(self):
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer), \
+                mock.patch.object(bot.youtube, "subir", side_effect=RuntimeError("YouTube dijo 500")), self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111))
+        self.assertEqual(ajustes.visto_hoy("yt", bot.time.strftime("%Y-%m-%d")), 0)

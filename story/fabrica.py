@@ -7,7 +7,7 @@ Uso:
 from . import marca
 import json, os, re, sys, time, unicodedata
 
-from . import guionista, voz, musica, sfx, estilos, generos
+from . import guionista, voz, musica, sfx, estilos, generos, diorama
 from .motor import Short, Voz
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -136,12 +136,16 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
         short = Corto(spec, v)
         horizontal = False
     else:
-        try:
-            short = Short(spec, v)
-        except ValueError:  # una escena pide una palabra que la voz no dijo: se quita esa escena y se sigue
-            aviso(4, "Animando los mapas (ajusté una escena)")
-            spec["escenas"] = _limpia(spec, v)
-            short = Short(spec, v)
+        def clasico():
+            try:
+                return Short(spec, v)
+            except ValueError:  # una escena pide una palabra que la voz no dijo: se quita esa escena y se sigue
+                aviso(4, "Animando los mapas (ajusté una escena)")
+                spec["escenas"] = _limpia(spec, v)
+                return Short(spec, v)
+        # STORY_MOTOR=diorama (por omisión) usa el relieve 3D; si el diorama no se puede armar o falla al dibujar,
+        # cae solo al motor clásico, así que nunca nos quedamos sin video.
+        short = diorama.crear_short(spec, v, clasico, aviso=lambda m: aviso(4, m))
     if precarga:
         precarga.join(timeout=300)
     if any(e.get("tipo") == "3d" for e in short.escenas):

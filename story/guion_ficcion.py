@@ -1,4 +1,6 @@
-"""Guionista de cortometrajes de amor y de terror, con el método de Zepfilms y la estructura de los cortos de referencia.
+"""Guionista de cortometrajes de amor y de terror, con el método de Zepfilms y estructuras propias de STORY.
+
+Cada corto pasa por el filtro anti copia (story/anticopia.py): el resultado queda en spec["anticopia"].
 
 Tres pasos, igual que las curiosidades:
   1. premisa, personajes, escaleta y guion (líneas de narrador y diálogo)
@@ -18,9 +20,9 @@ LEYES = """LAS TRES LEYES DEL MÉTODO (Zepfilms)
 Además: plantar y cosechar (todo detalle raro del inicio se paga al final), subtexto en el diálogo (la gente no dice
 lo que siente, lo rodea), y cortar todo lo que no empuje la historia."""
 
-ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR (cortos de referencia de 80 a 110 segundos, leyendas urbanas mexicanas en primera persona)
-- Línea 1, gancho en 3 segundos: una REGLA heredada o una ANOMALÍA concreta. Ejemplos del estilo:
-  "Mi tío me dejó el puesto con una sola regla." / "En el espejo, Valeria seguía en la esquina."
+ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, leyendas urbanas mexicanas en primera persona)
+- Línea 1, gancho en 3 segundos: una REGLA heredada o una ANOMALÍA concreta, dicha con un objeto y un lugar propios de esta
+  historia. Nunca reutilices frases de otros cortos ni de este prompt.
 - Contexto en dos frases: la regla exacta y cuánto tiempo se cumplió. Remata con "Hasta anoche."
 - Lugar real de México y hora de madrugada que avanza (1:57, 2:00, 2:04 a.m.). Lo cotidiano vuelto amenaza:
   un puesto de tacos, un cuarto con papel tapiz de flores, una tiendita, un microbús, la azotea, el zaguán.
@@ -31,11 +33,11 @@ ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR (cortos de referencia de 80 a 110 se
 - Escalada física: las luces se apagan una por una hacia mí, tocan tres veces desde adentro, algo respira.
 - Revelación por un CELULAR: una llamada o una nota de voz de un familiar que explica a medias el pasado
   (una deuda, una desaparición). Nunca se explica todo.
-- Golpe final: una frase de 3 a 7 palabras que voltea todo y corta en seco ("Ma, ábreme. Soy yo." / "Ya te abrí.").
+- Golpe final: una frase de 3 a 7 palabras que voltea todo y corta en seco, escrita para esta historia.
 - Narrador en primera persona, pasado simple, frases de 2 a 7 palabras, ritmo de respiración contenida.
 - Opcional al final una pregunta al público con dos opciones (¿Tú qué harías? Abrir la puerta / Dejarla cerrada)."""
 
-ESTRUCTURA_AMOR = """ESTRUCTURA DE AMOR QUE DUELE (cortos de referencia de 60 a 80 segundos)
+ESTRUCTURA_AMOR = """ESTRUCTURA DE AMOR QUE DUELE DE STORY (de 60 a 80 segundos)
 Esto tiene que DOLER, como las reflexiones de parejas que ya terminaron. El dolor no sale de palabras bonitas,
 sale de detalles chiquitos y de lo que nadie se atreve a decir.
 
@@ -46,7 +48,7 @@ FORMA DE ESCRIBIR (la más importante)
 - Detalles concretos y cotidianos que duelen: su lado de la cama, el cepillo de dientes que sigue ahí, la sudadera que
   todavía huele, el "¿ya llegaste?" que ya nadie manda, el contacto que no borras, la canción que ya no puedes oír,
   cómo tomaba el café, la foto que no te atreves a archivar.
-- Antes y ahora en dos frases: "Antes me esperabas despierta." / "Ahora ni me lees."
+- Antes y ahora en dos frases seguidas con la misma forma y un detalle distinto.
 - Nadie dice "te extraño" ni "me duele": se nota en lo que hacen y en lo que no dicen.
 - Silencios: una línea de una o dos palabras ("Ajá." "Ya." "Bueno.") pesa más que un discurso.
 - No uses letras de canciones ni frases famosas: todo es original.
@@ -60,10 +62,10 @@ d) Una voz en off (narradora o narrador) le habla a quien ya no está, con recue
 - PAREJAS DIVERSAS: hombre y mujer, dos hombres, dos mujeres o amistad. Si la idea no lo dice, alterna. El conflicto es
   el del amor, nunca el de su orientación; sin estereotipos.
 - Un objeto o recuerdo concreto se planta al inicio y se cosecha en el golpe final.
-- Golpe final: una frase corta que rompe ("Sí la guardé. La playlist." / "Todavía pongo dos tazas.").
+- Golpe final: una frase corta que rompe y cosecha el objeto plantado al inicio.
 - Español de México natural. Líneas de 2 a 12 palabras. 110 a 170 palabras en total.
 - Cierre SIEMPRE con una reflexión escrita para la pantalla: 2 o 3 frases cortitas y simples que duelan y se puedan
-  mandar a alguien ("Hay gente que no se va de golpe. Se va de a poquito. Y uno se da cuenta tarde.").
+  mandar a alguien, escritas para esta historia y no copiadas de ningún lado.
   En amor el "cierre" SIEMPRE es {"tipo": "reflexion", "texto": "..."}."""
 
 DOPAMINA_FICCION = """ESTRUCTURA DOPAMÍNICA (manda sobre todo lo demás: nadie debe deslizar al siguiente video)
@@ -322,5 +324,12 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
     voces = {p["id"]: p.get("voz", "hombre_joven") for p in base.get("personajes") or []}
     voces["narrador"] = base.get("narrador_voz") or ("narrador_suspenso" if genero == "terror" else "narradora_drama")
     base["guion"] = " ".join(l["texto"] for l in base["lineas"])
+    try:  # sin llamadas: solo deja anotado si el corto comparte frases con referencias o con cortos anteriores
+        from . import anticopia
+        base["anticopia"] = anticopia.comparar(base["guion"], anticopia.todas())
+        if base["anticopia"]["copia"]:
+            print("Aviso anti copia en el corto:", base["anticopia"]["ngramas"][:3], base["anticopia"]["frases"][:2])
+    except Exception as err:
+        print("Anti copia del corto no disponible:", err)
     return dict(base, genero=genero, modo=genero, sets=dire.get("sets") or {}, escenas=dire["escenas"],
                 voces=voces, formato="vertical")

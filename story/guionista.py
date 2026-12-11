@@ -1,345 +1,207 @@
-"""El guionista de STORY: convierte un tema en guion verificado + escenas, en una sola llamada a Claude."""
-import json, os, re
+"""El guionista de STORY con el Método Eslabón (docs/metodo-guion-story.md).
+
+Un video ya no sale de una sola llamada gigante. Sale de pasos separados y baratos
+  a. investigación con búsqueda web: hechos con la URL de donde salieron (y se comprueba que esa URL sí la vio la búsqueda)
+  b. guion a partir de esos hechos, sin búsqueda
+  c. director de escenas, sin búsqueda
+  d. revisor en código (story/revisor.py y story/anticopia.py): palabras, cifras con letra, muletillas, copia, gancho repetido,
+     desde en orden, textos cortos, coordenadas, zonas, ritmo de dibujos. Repara en código todo lo que puede.
+Solo lo que el código no puede arreglar gasta una llamada de reparación, y nunca más de dos por tema.
+
+El formato de salida es el mismo de siempre (motor.Short y fabrica lo consumen igual). Se agregan campos opcionales
+  hechos, metodo, revision, auditoria, esqueleto, llamadas
+"""
+import gzip
+import json
+import os
+import re
+import time
+import unicodedata
+
 from json_repair import repair_json
 import anthropic
 
+from . import anticopia, revisor
+from .revisor import ESCENAS_MIN
+
 MODELO = os.environ.get("STORY_MODELO", "claude-haiku-5-5")
+MAX_REPARACIONES = 2  # tope duro: nunca más de dos llamadas de reparación por tema
+HECHOS_MIN = int(os.environ.get("STORY_HECHOS_MIN", "3"))
 
-DOPAMINA = """ESTRUCTURA DOPAMÍNICA (retención segundo a segundo, la regla que manda sobre todo lo demás)
-- 0 a 2 segundos: el gancho ABRE UN BUCLE de curiosidad que el cerebro necesita cerrar (algo imposible, una amenaza,
-  una pregunta concreta, algo que el espectador tiene enfrente y no es lo que cree). Nada de saludos ni contexto.
-- Antes del segundo 5: la promesa de que se va a resolver ("y la razón es más rara de lo que crees").
-- Una MICRO RECOMPENSA cada 5 a 8 segundos: un dato, una revelación, un susto o una frase que cambia lo que sabías.
-  Nunca más de 8 segundos sin algo nuevo.
-- Bucles anidados: antes de cerrar un bucle abre el siguiente ("pero eso no es lo más raro").
-- Rompe el patrón cada 2 o 3 frases: una frase cortísima después de una larga, una pregunta, una cifra exacta.
-- Escalada: cada recompensa es más fuerte que la anterior; la más grande va al final, nunca al principio.
-- Concreto y sensorial: cifras exactas, objetos, nombres, lugares. Lo vago no da dopamina.
-- Últimos 5 segundos: el pago que cierra el bucle del gancho, y la última frase conecta con la primera para que el
-  video se repita en bucle o deja una pregunta que invita a comentar.
-- Prohibido: "en este video", "hoy te voy a contar", "sabías que" genérico, despedidas, pedir like o suscripción.
+# ================================ el método ================================
+METODO = """MÉTODO ESLABÓN (el método propio de STORY)
+Un video de STORY no cuenta una anécdota. Explica un MECANISMO, una cadena de causas que se puede decir como
+"pasó A, eso obligó a B, y por eso hoy vemos C". Cada eslabón es un hecho comprobado con fuente.
 
-LECCIONES DE REELS (escalera de dopamina)
-- Pregunta → anticipación → respuesta NO obvia → nueva pregunta. No contestes demasiado rápido: deja pistas, una falsa
-  pista o un "casi" antes de la respuesta, pero siempre págala (nunca dejes un bucle grande abierto).
-- Expectativa contra realidad: si la siguiente frase es lo que el espectador ya adivinaba, reescríbela con un mecanismo,
-  una cifra, un ejemplo o una contradicción que no esperaba.
-- El gancho encaja con el tipo de video: curiosidad + promesa de aprender (dato), emoción y algo en juego (historia),
-  tensión (mito que se derrumba).
-- Piensa en por qué alguien lo compartiría ("se lo tengo que mandar a…") y deja una frase que provoque comentar
-  (una pregunta con dos opciones, una postura defendible, "¿tú lo sabías?").
-- Marca en "revelacion" las 2 o 3 palabras EXACTAS donde cae la respuesta más fuerte: ahí entra un sonido que sube."""
+1. ÁNGULO. De todo lo que se sabe del tema elige el eslabón escondido, la causa que casi nadie conoce y que, una vez dicha,
+   ordena todo lo demás. Si la historia se puede contar sin un "porque", ese ángulo no sirve.
+2. PREGUNTA DE ARRANQUE. La primera frase pone frente al espectador algo concreto y comprobable que no cuadra (lo que se ve
+   en el mapa o en el objeto) y deja abierta una sola pregunta que el video va a contestar. Es una afirmación precisa,
+   con un dato, nunca una fórmula ni una pregunta retórica.
+3. ESCALERA DE REVELACIONES. Tres o cuatro peldaños. Cada peldaño contesta lo que dejó abierto el anterior y abre lo
+   siguiente. Cada uno trae un dato nuevo (año, cifra, nombre, lugar, medida) que cambia lo que el espectador creía.
+   El peso sube de lo pequeño a lo grande, de una decisión a sus consecuencias.
+4. DATO CON FUENTE. Solo se dice lo que está en la lista de hechos verificados. Una cifra que no está en los hechos no se dice.
+   Si un hecho es discutido, se dice quién lo afirma.
+5. RESPUESTA Y REGRESO. La respuesta cierra la pregunta de arranque con el mecanismo completo, en el penúltimo momento.
+   La última frase vuelve a la imagen o a la palabra clave de la primera, ya con su significado nuevo.
+6. RITMO VISUAL. Una idea por toma. Cada toma muestra la evidencia de lo que dice la voz (la zona, la ruta, la pieza, la cifra).
+   La imagen agrega, no repite.
+7. VOZ. Español de México, claro, sin solemnidad y sin exagerar. Frases de cuatro a catorce palabras, una idea por frase,
+   verbos concretos. Cifras, años y medidas SIEMPRE con letra. Prohibido: "sabías que", "en este video", "no vas a creer",
+   "quédate hasta el final", pedir like, seguir o comentar, "increíble", "fascinante", "no manches", "spoiler",
+   "la razón es más extraña de lo que crees", "no está de adorno", "y eso no fue lo peor", frases hechas y adjetivos sin dato."""
 
+PROMPT_INVESTIGACION = """Eres el INVESTIGADOR de STORY, un canal de shorts que explica por qué las cosas son como son.
+Tu trabajo no es escribir el guion. Es encontrar el mecanismo del tema y los hechos que lo prueban.
 
-SISTEMA = """Eres el guionista y director de STORY, un canal de YouTube de documentales cortos de historia y geografía.
-Personalidad del canal: documental premium, elegante y sobrio, como una serie de Netflix. Voz grave, ritmo ágil de short.
-Nada de chistes, nada de exageraciones, nada de clickbait barato. Curiosidad, rigor y belleza.
+CON LA BÚSQUEDA WEB
+- Haz búsquedas precisas (máximo las que te permiten). Prefiere fuentes primarias, oficiales, académicas, museos,
+  enciclopedias y medios serios. Nada de redes sociales, foros ni sitios de curiosidades sin autor.
+- Junta de seis a diez hechos. Cada hecho es UNA afirmación comprobable (con año, cifra, nombre, lugar o medida cuando exista).
+- Cada hecho lleva la URL EXACTA de una página que apareció en tus resultados y una cita textual corta de esa página.
+  Si no tienes la URL exacta, el hecho no va. En los hechos las cifras van con número, tal como las dice la fuente.
+- Si dos fuentes no coinciden, escribe las dos versiones en "dato" y di quién afirma cada una.
+- Encuentra el mecanismo, la cadena de causas, y marca cuál hecho es el eslabón escondido (lo que casi nadie sabe).
+- Anota en "descartados" los ángulos obvios o anecdóticos que NO conviene usar.
 
-TU TRABAJO
-1. Investiga el tema con la búsqueda web: una o dos búsquedas bien hechas bastan (2 fuentes fiables). Si un dato no se puede confirmar, no lo uses.
-2. Escribe un guion en español neutro de México de 125 a 150 palabras (unos 50 a 58 segundos de voz)
-   con esta estructura de retención, pensada para que nadie deslice al siguiente video:
-   GANCHO (0 a 3 s). Una sola frase que abre una pregunta imposible de ignorar: un dato que parece falso,
-     una contradicción o algo que el espectador cree saber y no es así. Nada de saludos ni presentaciones.
-   PROMESA (3 a 8 s). Dile por qué debe quedarse: algo como "y la razón es más extraña de lo que crees".
-   ESCALADA (8 a 40 s). Tres giros, cada uno empieza con "pero", "y entonces" o "lo que nadie esperaba".
-     Cada giro sube lo que está en juego con una cifra, un año o un nombre concreto.
-   REENGANCHE (alrededor del segundo 25). Una frase que abre un nuevo bucle: "y eso no fue lo peor".
-   REVELACIÓN (40 a 52 s). Se cierra la pregunta del gancho con el dato más fuerte del video.
-   CIERRE EN BUCLE (últimos 3 s). La última frase conecta con la primera, para que al repetirse el video
-     se sienta como continuación y la gente lo vea dos veces.
-   Frases de 4 a 10 palabras. Una idea por frase. Verbos fuertes. Cero relleno.
-   Escribe los años y cifras con letra (mil ochocientos cuarenta y ocho, quince millones) para que la voz los lea bien.
-3. Dirige las escenas del video como un editor de shorts: UN CAMBIO FUERTE DE TOMA CADA 2.5 A 3.5 SEGUNDOS.
-   Eso son de 16 a 22 escenas. Cada escena empieza cuando la voz dice su "desde".
-   Ritmo visual que se alterna sin repetir dos veces seguidas el mismo tipo de toma
-     mapa abierto (continente) · acercamiento fuerte (país, estado o ciudad) · dibujo animado (broll) ·
-     zona que se pinta · flecha que avanza · pin con nombre · cifra gigante
-   El gancho siempre abre con una toma que ya se mueve y una cifra, año o zona pintada desde el segundo cero.
-
-FORMATO DE RESPUESTA
-Responde SOLO con un objeto JSON válido, sin texto antes ni después, con esta forma:
-{
-  "titulo": "título para YouTube, máximo 70 caracteres",
-  "descripcion": "descripción para YouTube de 2 a 4 frases, con 3 hashtags al final",
-  "fuentes": ["url1", "url2"],
-  "guion": "texto completo que leerá la voz",
-  "revelacion": "2 o 3 palabras exactas del guion donde cae la respuesta más fuerte",
-  "latitud_media": 30,
-  "territorios": {"nombre_corto": [[lon, lat], [lon, lat], ...]},
-  "escenas": [
-    {
-      "desde": "palabras EXACTAS del guion donde empieza la escena (2 a 4 palabras)",
-      "camara": [lon_centro, lat_centro, ancho_en_grados],
-      "año": "1848",
-      "titulo": "texto corto y elegante, máximo 5 palabras",
-      "cifra": "15 millones de dólares (máximo 4 palabras)",
-      "zonas": [{"zona": "pais:MEX", "estilo": "oro", "desde": "palabras exactas", "mantener": false}],
-      "etiquetas": [{"texto": "California", "lugar": [lon, lat], "desde": "palabras exactas"}],
-      "pines": [{"texto": "Ciudad de México", "lugar": [lon, lat], "desde": "palabras exactas"}],
-      "flechas": [{"puntos": [[lon, lat], [lon, lat], [lon, lat]], "desde": "palabras exactas"}],
-      "broll": {"motivo": "muralla", "desde": "palabras exactas"}
-    }
-  ]
-}
-
-REGLAS DE LAS ESCENAS
-- La primera escena no lleva "desde" (empieza en el segundo 0).
-- Todo "desde" debe copiar palabras que aparecen tal cual en el guion, en orden.
-- "año", "titulo", "cifra", "zonas", "etiquetas", "pines" y "flechas" son opcionales. Cada escena con 1 o 2 cosas, nunca vacía.
-- "titulo" solo en 5 a 7 escenas clave (gancho, cada giro, revelación). Las demás escenas cambian con cámara, zona, cifra o dibujo.
-- "año" pon el año en cada escena donde cambie la época: el año corre como contador y suena un golpe, eso engancha.
-- Textos en pantalla cortos para que se lean en un celular: "titulo" máximo 5 palabras, "cifra" máximo 4 palabras,
-  etiquetas y pines máximo 3 palabras. Nada de frases largas en pantalla, eso lo dice la voz.
-- Los "desde" van de 2 a 3 palabras para que los cortes caigan exactos.
-- Zonas válidas: "pais:XXX" con el código ISO de 3 letras (MEX, USA, ESP, GBR, RUS, CHN...),
-  "estado:ISO:nombre" para estados o provincias (estado:USA:texas, estado:MEX:chiapas, estado:ESP:andalucia),
-  o "territorio:nombre_corto" para un polígono que tú defines en "territorios" (límites históricos aproximados, de 6 a 14 puntos).
-- Estilos: "oro" (protagonista), "rojo" (pérdida, conflicto), "crema" (contexto), "contorno" (solo borde), "foco" (oscurece todo lo demás).
-- "camara": el video es vertical, así que el ancho visible va de 3 grados (una ciudad) a 60 grados (un continente).
-  Encuadra para que lo importante quede en el centro. Entre escenas de mapa seguidas cambia mucho el ancho
-  (por ejemplo de 50 a 8 grados) para que el corte se sienta como golpe.
-- "broll" es un dibujo de líneas animado que tapa el mapa unos 3 a 5 segundos e ilustra lo que dice la voz.
-  Motivos disponibles: muralla, barco, tratado, ejercito, ciudad, tren, avion, montanas, rio, corona, bandera,
-  batalla, multitud, reloj, puente, brujula, frontera, libro, fuego, dinero.
-  Usa de 5 a 7 broll por video, en escenas donde la voz menciona algo que se puede dibujar
-  (un muro o fortaleza: muralla; una firma o acuerdo: tratado; una guerra: batalla; una venta o pago: dinero;
-  un viaje por mar: barco; un rey o imperio: corona; independencia: bandera; población: multitud; el paso del tiempo: reloj).
-  Nunca dos broll seguidos: entre uno y otro siempre va al menos una escena de mapa. La primera y la última escena son de mapa.
-  Una escena de broll puede no llevar "camara" (se queda la del mapa anterior) y casi siempre lleva "titulo" o "cifra".
-- JSON compacto: coordenadas con máximo 2 decimales, sin campos vacíos ni listas vacías, sin explicaciones.
-- Coordenadas reales y precisas (lon negativa al oeste, lat negativa al sur).
+Responde SOLO con JSON compacto
+{"pregunta": "la pregunta que el video va a contestar, en una línea",
+ "mecanismo": "A, por eso B, por eso C, en una o dos frases",
+ "eslabon_escondido": "h3",
+ "hechos": [{"id": "h1", "dato": "afirmación", "fuente": "https://...", "cita": "texto corto copiado de la fuente"}],
+ "descartados": ["ángulo que no se usa"]}
 """
 
+PROMPT_GUION = """Eres el GUIONISTA de STORY, un canal de documentales cortos de historia y geografía con mapas.
+Personalidad: documental sobrio y elegante, con ritmo de short. Curiosidad, rigor y claridad. Cero clickbait.
 
-SISTEMA_CURIOSIDADES = """Eres el guionista y director de un canal de YouTube de shorts de curiosidades, cultura general y "por qué las cosas son como son".
-Tono: el amigo listo que te explica algo cotidiano que siempre viste y nunca entendiste. Cálido, directo, con chispa, en español de México.
-Nada de clickbait falso: cada dato es verdadero y verificado. Si es un mito, se desmiente con evidencia.
+""" + METODO + """
 
-TIPOS DE TEMA QUE FUNCIONAN
-- La pieza que "no está de adorno": esa tapita, ese hoyito, esa ranura, esas rueditas (en objetos de casa, herramientas, máquinas).
-- El mito que todos creen: "la regla de los 5 segundos no existe", "bostezar no sirve para respirar más".
-- La pregunta rara de la naturaleza o el cuerpo: "por qué la puerta del iglú está más abajo que el piso".
-- Historia y geografía con giro, cuando el tema lo pide (ahí se usan mapas).
+RECIBES la investigación (pregunta, mecanismo y hechos con id) y el estilo del narrador de este video.
+ESCRIBE un guion de 125 a 150 palabras (de cincuenta a cincuenta y ocho segundos de voz) con estas funciones, en este orden.
+Son funciones, no frases fijas. Redáctalas con palabras propias para este tema.
+- Arranque (una o dos frases). La pregunta de arranque, con un hecho que se pueda mostrar en el mapa desde el segundo cero.
+- Peldaños (tres o cuatro). Cada uno con un hecho de la lista, cada uno más pesado que el anterior.
+- Respuesta. El mecanismo completo que contesta el arranque.
+- Regreso. Una frase final que retoma la palabra o la imagen de la primera frase.
+REGLAS
+- El tema que te dan es solo el asunto. No copies su redacción como primera frase.
+- Usa solo hechos de la lista. Cada cifra, año o nombre del guion sale de un hecho y lo anotas en "trazas".
+- Cifras y años con letra (mil ochocientos cincuenta y nueve, doce mil kilómetros cuadrados). Sin rayas ni comillas.
+- "revelacion" son 2 o 3 palabras EXACTAS del guion donde cae la respuesta.
 
-TU TRABAJO
-1. Investiga con la búsqueda web (una o dos búsquedas, 2 fuentes fiables). Lo que no se pueda confirmar, no va.
-2. Escribe un guion de 110 a 140 palabras (45 a 55 segundos de voz) con esta estructura de retención
-   GANCHO (0 a 3 s). Señala algo concreto que el espectador tiene o conoce y rompe lo que cree.
-     Ejemplos de forma: "Esa tapita en la cabeza de tu guitarra no está de adorno." "Nunca te has comido una araña dormido."
-   PROMESA (3 a 7 s). "Y la razón es más ingeniosa de lo que crees."
-   EXPLICACIÓN EN 3 PASOS (7 a 40 s). Cómo funciona, paso por paso, como si lo armaras frente a la cámara.
-     Cada paso con un verbo de acción y un detalle concreto (una medida, un número, un material).
-   REENGANCHE (cerca del segundo 25). "Pero aquí viene lo bueno."
-   REMATE (40 a 52 s). El dato que hace decir "no manches".
-   CIERRE EN BUCLE (últimos 3 s). La última frase conecta con la primera para que el video se vea dos veces.
-   Frases de 4 a 10 palabras. Habla en segunda persona ("tu", "te"). Números y años escritos con letra.
-3. Dirige el video con UN CORTE CADA 2.5 A 4 SEGUNDOS: de 12 a 18 escenas. Cada escena empieza cuando la voz dice su "desde".
-   Hay tres tipos de escena y se mezclan
-   - "3d": una animación 3D estilo caricatura del objeto o mecanismo (es el tipo principal, 60 a 80 por ciento de las escenas).
-   - "ilustracion": una tarjeta con un dibujo animado de líneas y texto grande, para ideas abstractas (10 a 25 por ciento).
-   - "mapa": solo si el tema tiene un lugar o una historia geográfica (usa el formato de mapa, ver abajo).
-
-FORMATO DE RESPUESTA
-Responde SOLO con un objeto JSON válido, sin texto antes ni después
-{
-  "titulo": "título para YouTube, máximo 70 caracteres, puede llevar un emoji al final",
-  "descripcion": "2 a 4 frases con 3 hashtags al final",
-  "fuentes": ["url1", "url2"],
-  "guion": "texto completo que leerá la voz",
-  "revelacion": "2 o 3 palabras exactas del guion donde cae la respuesta más fuerte",
-  "latitud_media": 30,
-  "escenas": [ ... ]
-}
-
-ESCENA 3D
-{"desde": "palabras exactas", "tipo": "3d", "titulo": "máximo 5 palabras, opcional", "cifra": "opcional, máximo 4 palabras",
- "modelo": {
-   "fondo": "#BFE6F7", "suelo": "#9BD36A",
-   "objetos": [
-     {"id": "mesa", "forma": "caja", "tam": [4, 0.2, 2], "pos": [0, 1, 0], "rot": [0, 0, 0], "color": "#E3B57A"},
-     {"id": "tornillo", "forma": "cilindro", "radio": 0.05, "alto": 0.6, "pos": [1, 1.3, 0], "color": "#CCCCCC", "padre": "mesa"}
-   ],
-   "camara": [{"t": 0, "pos": [5, 4, 6], "mira": [0, 1, 0]}, {"t": 1, "pos": [2, 2, 2.5], "mira": [1, 1.2, 0]}],
-   "animar": [{"id": "tornillo", "t0": 0.3, "t1": 0.8, "girar": [0, 720, 0]}],
-   "etiquetas": [{"texto": "rosca", "en": [1, 1.8, 0], "t0": 0.4}],
-   "flechas": [{"de": [2, 2.5, 1], "a": [1.1, 1.5, 0], "t0": 0.5}]
- }}
-Reglas del modelo 3D
-- Unidades en metros aproximados; el suelo está en y = 0; y es hacia arriba. Construye el objeto con 4 a 18 formas simples bien colocadas
-  que se toquen entre sí (nada flotando salvo que flote de verdad). Piensa el objeto real y sus proporciones antes de escribir.
-- Formas: "caja" (tam [ancho, alto, fondo]), "cilindro" (radio, alto, opcional radio_arriba), "cono" (radio, alto), "esfera" (radio),
-  "toro" (radio, grosor), "capsula" (radio, alto), "cuna" (tam, prisma triangular), "engrane" (radio, alto, dientes),
-  "resorte" (radio, alto, vueltas, grosor), "tubo" (puntos [[x,y,z],...], grosor; para cables, cuerdas y mangueras), "plano" (tam [ancho, alto]).
-  Los cilindros, conos y cápsulas están de pie (eje y). "rot" en grados [x, y, z]. "escala" opcional. "transparente": true para ver por dentro.
-  "padre": id de otro objeto para que se mueva con él (su "pos" es relativa al padre).
-- Colores planos y alegres de caricatura: maderas #E3B57A #C99A5B, metal #CFCFCF, plástico blanco #F4F4F4, negro #2B2B2B,
-  rojo #FF5A4E, amarillo #FFD23F, azul #4DA3FF, verde #6BCB5A. "fondo" es el cielo y "suelo" el pasto; "suelo": null si es un fondo liso.
-- "camara": de 2 a 4 puntos con "t" de 0 a 1 dentro de la escena. Siempre se mueve: abre amplio y se acerca al detalle que explica la voz,
-  o rodea el objeto. La cámara mira al centro del detalle. Distancia típica de 1.5 a 8 metros.
-- "animar": lo que se mueve y explica el mecanismo. Cada animación lleva "id", "t0", "t1" (0 a 1) y una o más de
-  "girar" [grados x, y, z], "mover" [x, y, z] (desplazamiento), "escala" (factor final), "aparece": true (brota con rebote),
-  "desaparece": true, "resaltar": true (parpadea en amarillo), "girar_siempre" [x, y, z] (gira toda la escena), "rebote": true.
-- "etiquetas": nombres cortos (1 a 2 palabras) que salen junto a la pieza que se explica. "flechas": señalan la pieza, rojas por defecto.
-- Escenas 3D seguidas pueden repetir el mismo objeto con otra cámara y otra animación (como cortes de cámara del mismo set):
-  copia el objeto igual y cambia "camara" y "animar". Eso da continuidad.
-
-ESCENA ILUSTRACION
-{"desde": "palabras exactas", "tipo": "ilustracion", "motivo": "reloj", "titulo": "texto grande, máximo 5 palabras", "cifra": "opcional"}
-Motivos: muralla, barco, tratado, ejercito, ciudad, tren, avion, montanas, rio, corona, bandera, batalla, multitud, reloj, puente,
-brujula, frontera, libro, fuego, dinero.
-
-ESCENA MAPA (solo si el tema lo pide)
-{"desde": "palabras exactas", "camara": [lon_centro, lat_centro, ancho_en_grados], "titulo": "...", "zonas": [{"zona": "pais:MEX", "estilo": "oro"}],
- "pines": [{"texto": "Ciudad", "lugar": [lon, lat]}], "etiquetas": [{"texto": "...", "lugar": [lon, lat]}]}
-
-REGLAS GENERALES
-- La primera escena no lleva "desde" y es 3D: el gancho muestra el objeto desde el segundo cero.
-- Todo "desde" copia 2 a 3 palabras que aparecen tal cual en el guion, en orden.
-- "titulo" en 4 a 6 escenas clave. Textos en pantalla cortos (titulo máximo 5 palabras, cifra máximo 4).
-- Nunca dos ilustraciones seguidas.
-- JSON compacto: números con máximo 2 decimales, sin campos vacíos, sin explicaciones.
+Responde SOLO con JSON compacto
+{"titulo": "máximo 70 caracteres, sin clickbait", "descripcion": "2 a 4 frases y 3 hashtags al final",
+ "pregunta": "", "mecanismo": "", "eslabones": [{"texto": "qué revela este peldaño", "hecho": "h2"}], "respuesta": "",
+ "guion": "texto completo que leerá la voz", "revelacion": "",
+ "trazas": [{"frase": "fragmento del guion", "hechos": ["h1"]}]}
 """
 
+PROMPT_GUION_CURIOSIDAD = """Eres el GUIONISTA de STORY para shorts de curiosidades en 3D (por qué las cosas cotidianas son como son).
+Tono: alguien que sabe mucho y te lo explica claro, en segunda persona, en español de México, sin exagerar.
 
-def escribir(tema, api_key=None, estilo_texto="", modo="mapas"):
-    """Un intento más si el primero se corta (a veces la IA se alarga de más): el segundo pide ir al grano."""
-    try:
-        return _escribir(tema, api_key, estilo_texto, modo)
-    except ValueError as err:
-        print("Guion cortado, reintento compacto:", err)
-        extra = "IMPORTANTE: sé compacto. Máximo 14 escenas, máximo 3 zonas por escena, sin repetir datos."
-        return _escribir(tema, api_key, (estilo_texto + "\n\n" + extra).strip(), modo, busquedas=1)
+""" + METODO + """
 
+RECIBES la investigación (pregunta, mecanismo y hechos con id) y el estilo del narrador de este video.
+ESCRIBE un guion de 125 a 150 palabras con estas funciones, en este orden. Son funciones, no frases fijas.
+- Arranque. El objeto, el animal o la situación concreta que el espectador conoce, y lo que no cuadra de eso.
+- Peldaños (tres o cuatro). El mecanismo paso por paso, como si lo armaras frente a la cámara, cada paso con un verbo de
+  acción y un dato concreto (medida, material, año, nombre) de la lista de hechos.
+- Respuesta. El eslabón escondido que explica todo.
+- Regreso. La última frase vuelve al objeto o la palabra del arranque, ya con su significado nuevo.
+REGLAS
+- El tema que te dan es solo el asunto. No copies su redacción como primera frase.
+- Usa solo hechos de la lista y anota cuáles en "trazas". Cifras con letra. Sin rayas ni comillas.
+- Cada frase se puede mostrar en pantalla con un objeto 3D.
 
-def _escribir(tema, api_key=None, estilo_texto="", modo="mapas", busquedas=None):
-    cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
-    # el estilo va en el mensaje y no en el sistema, así el sistema se queda en caché y sale más barato
-    mensajes = [{"role": "user", "content": f"Tema del video: {tema}\n\n{estilo_texto}".strip()}]
-    # se pide en streaming: con un tope alto de salida la API lo exige y nunca se queda corto el guion
-    sistema = SISTEMA_CURIOSIDADES if modo == "curiosidades" else SISTEMA
-    r = _una_llamada(cliente, sistema, mensajes[0]["content"], int(os.environ.get("STORY_TOKENS", "32000")), True, busquedas)
-    texto = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
-    i = texto.find("{")
-    if i < 0:
-        raise ValueError(f"El guionista no devolvió el guion (motivo {r.stop_reason}). Intenta de nuevo.")
-    spec = json.loads(repair_json(texto[i:texto.rfind("}") + 1] if r.stop_reason != "max_tokens" else texto[i:]))
-    # si se cortó, se rescata lo que alcanzó a escribir con tal de que tenga guion y suficientes escenas
-    if not isinstance(spec, dict) or not spec.get("guion") or len(spec.get("escenas") or []) < (4 if modo == "curiosidades" else 6):
-        raise ValueError(f"El guionista no terminó el guion (motivo {r.stop_reason}). Intenta de nuevo.")
-    spec.setdefault("formato", "vertical")
-    spec["modo"] = modo
-    return spec
-
-
-# ================= curiosidades en tres pasos: esqueleto y guion, auditoría, dirección =================
-# Método Zepfilms (Nicolás Amelio-Ortiz) llevado a un short de 50 segundos: premisa con personaje, acción y conflicto,
-# disparador en los primeros segundos, curva que siempre sube, siembra y cosecha, clímax y salida rápida.
-
-PASO_GUION = """Eres el guionista de un canal de shorts de curiosidades y cultura general en español de México.
-Trabajas con el método de guion de Zepfilms aplicado a un video de 50 segundos.
-
-LEYES
-- Sin personaje no hay conflicto. El personaje es el objeto, animal o persona del tema, o el propio espectador ("tú").
-  Tiene algo que "quiere" o hace, y algo que lo complica. Eso es el conflicto.
-- Primer punto de giro en los primeros 3 segundos. Se empieza en conflicto, nunca con contexto.
-- La curva siempre sube. Cada paso revela algo más sorprendente que el anterior.
-- Lo que se siembra se cosecha. Si mencionas un detalle al inicio, se paga al final.
-- Mostrar, no explicar. Cada frase se puede ver en pantalla.
-- Datos verdaderos y verificados con la búsqueda web (una o dos búsquedas). Si no se puede confirmar, no va.
-
-ESQUELETO (llénalo primero, es tu escaleta)
-- premisa: personaje + acción + conflicto, en una frase
-- gancho: la primera frase, que rompe una creencia o señala algo concreto ("Esa tapita de tu guitarra no está de adorno")
-- promesa: por qué vale la pena quedarse
-- pasos: tres revelaciones en orden creciente
-- giro: el reenganche hacia el segundo 25 ("pero aquí viene lo bueno"), algo que contradice lo que parecía
-- remate: el dato que hace decir "no manches", el clímax
-- siembra: qué detalle del gancho se paga en el remate
-- cierre: la última frase conecta con la primera para que el video se vea en bucle
-
-FÓRMULA DE LOS SHORTS QUE MÁS RETIENEN (estúdiala, no la copies)
-- Gancho: el dato absurdo en UNA frase, sin introducción.
-- Lugar y época si aplica (año, lugar, orgullo), en media frase.
-- Escalada de tres o cuatro momentos, cada uno más grande. Luego el momento en que todo se rompe.
-- Doble línea seca para el humor: "Por suerte…" / "Por desgracia…".
-- La explicación entra con un giro fijo ("Fíjate…") y una comparación cotidiana que cualquiera entiende.
-- Consecuencia y remate con sorpresa. El video termina en la última palabra, sin despedida.
-- Nunca describas con la voz lo que ya se está viendo: la voz agrega, la imagen muestra.
-- Ritmo de corrido: frases que se dicen sin pausas largas (unas 3.5 palabras por segundo).
-
-""" + DOPAMINA + """
-
-GUION
-110 a 140 palabras, frases de 4 a 10 palabras, segunda persona, español de México natural, números escritos con letra.
-
-Responde SOLO con JSON
-{"titulo": "máx 70 caracteres, puede llevar un emoji", "descripcion": "2 a 4 frases y 3 hashtags",
- "fuentes": ["url"], "esqueleto": {"premisa": "", "gancho": "", "promesa": "", "pasos": ["", "", ""], "giro": "", "remate": "", "siembra": "", "cierre": ""},
- "guion": "texto completo que leerá la voz",
- "revelacion": "2 o 3 palabras exactas del guion donde cae la respuesta más fuerte",
- "objetos": ["8 a 15 objetos físicos que se pueden mostrar en 3D para contar esta historia, en inglés y en singular (bathtub, sponge, faucet)"]}
+Responde SOLO con JSON compacto
+{"titulo": "máx 70 caracteres", "descripcion": "2 a 4 frases y 3 hashtags",
+ "esqueleto": {"premisa": "el mecanismo en una frase", "gancho": "la frase de arranque", "promesa": "la pregunta que deja abierta",
+   "pasos": ["peldaño 1", "peldaño 2", "peldaño 3"], "giro": "el peldaño que cambia lo que creías", "remate": "la respuesta",
+   "siembra": "qué del arranque se paga al final", "cierre": "la frase de regreso"},
+ "guion": "texto completo que leerá la voz", "revelacion": "2 o 3 palabras exactas del guion",
+ "trazas": [{"frase": "fragmento", "hechos": ["h1"]}],
+ "objetos": ["8 a 15 objetos físicos para mostrar en 3D, en inglés y en singular (onion, knife, eye)"]}
 """
 
-PASO_AUDITORIA = """Eres script doctor con el método de Zepfilms. Recibes el esqueleto y el guion de un short de 50 segundos.
-Revisa en este orden y sé exigente, sin piedad con el guion
-1. ¿La premisa se entiende en una frase? ¿Hay personaje y conflicto real?
-2. ¿El gancho engancha en 3 segundos o empieza con contexto aburrido?
-3. ¿La curva siempre sube o hay un paso más flojo que el anterior?
-4. ¿Hay exposición obvia, frases que explican lo que se va a ver, relleno, o muletillas de IA ("en el mundo de", "sin duda", "fascinante", "increíble pero cierto")?
-5. ¿Lo sembrado se cosecha? ¿El cierre conecta con el gancho?
-6. ¿Cada frase se puede mostrar en pantalla?
-7. ¿Suena a persona de México hablando, con ritmo, o suena a texto escrito?
-8. ¿Los datos son concretos (una medida, un año, un material) y no vagos?
-9. ESTRUCTURA DOPAMÍNICA: ¿el gancho abre un bucle en 2 segundos? ¿Hay una micro recompensa cada 5 a 8 segundos
-   (unas 3 frases)? ¿Se abre un bucle nuevo antes de cerrar el anterior? ¿La recompensa más fuerte está al final?
-   ¿El cierre paga el gancho y conecta con la primera frase? Marca el tramo exacto donde el espectador se iría.
+PROMPT_REPARAR = """Eres el script doctor de STORY. Recibes un guion, los hechos verificados y la lista de problemas que encontró
+el revisor automático. Corrige SOLO esos problemas y protege lo demás.
 
-Luego REESCRIBE el guion corrigiendo todo lo que encontraste. Conserva los datos verificados, la extensión (110 a 140 palabras)
-y los números con letra. Si algo ya funciona, protégelo.
+""" + METODO + """
 
-Responde SOLO con JSON
-{"calificacion": 1 a 10 del guion original, "problemas": ["problema concreto y en qué frase"], "funciona": ["lo que se protegió"],
- "guion": "guion reescrito y final"}
+- Si sobran o faltan palabras, ajusta quitando relleno o agregando un dato de la lista, nunca inventando.
+- Si comparte frases con otros textos, reescribe esas frases con palabras propias y otra construcción.
+- Si el gancho repite uno anterior del canal, escribe una pregunta de arranque nueva, con otra forma y otro dato.
+- Cifras con letra. Sin muletillas. Mantén los hechos.
+
+Responde SOLO con JSON {"guion": "guion corregido", "revelacion": "2 o 3 palabras exactas del guion"}
 """
 
-PASO_DIRECCION = """Eres el director de animación 3D de un canal de shorts. Recibes un guion final y su esqueleto.
-Tu trabajo es dirigir el video con UN CORTE CADA 2.5 A 4 SEGUNDOS (12 a 18 escenas), con modelos 3D reales.
-Lecciones de los shorts animados que más retienen: la cámara nunca se queda quieta (cada toma se acerca o se desliza);
-cada cosa que pasa en pantalla cae justo antes de su palabra; el mundo siente lo que siente la historia (la primera idea
-siempre sale "bonita"; si es peligro, humo y luz naranja; si es misterio, noche); nada a menos de 2 m del lente tapando
-lo importante; una cifra va discreta arriba, sin tapar el objeto; la imagen muestra lo que la voz NO dice.
+PROMPT_DIRECCION_MAPAS = """Eres el DIRECTOR de escenas de STORY para un short vertical con mapas. Recibes el guion final y los hechos.
+Dirige UN CAMBIO FUERTE DE TOMA CADA 2.5 A 3.5 SEGUNDOS, de 16 a 22 escenas. Cada escena empieza cuando la voz dice su "desde".
+Ritmo visual del método: una idea por toma y cada toma muestra la evidencia de lo que dice la voz. Alterna sin repetir dos
+veces seguidas el mismo tipo de toma: mapa abierto (continente), acercamiento fuerte (país, estado o ciudad), dibujo animado
+(broll), zona que se pinta, flecha que avanza, pin con nombre, cifra grande. La primera toma ya se mueve y muestra el lugar
+del arranque desde el segundo cero.
+
+Responde SOLO con JSON compacto
+{"latitud_media": 30,
+ "territorios": {"nombre_corto": [[lon, lat], [lon, lat], ...]},
+ "escenas": [{"desde": "2 o 3 palabras EXACTAS del guion", "camara": [lon_centro, lat_centro, ancho_en_grados],
+   "año": "1859", "titulo": "máximo 5 palabras", "cifra": "máximo 4 palabras",
+   "zonas": [{"zona": "pais:GTM", "estilo": "oro", "desde": "palabras exactas", "mantener": false}],
+   "etiquetas": [{"texto": "máximo 3 palabras", "lugar": [lon, lat], "desde": "palabras exactas"}],
+   "pines": [{"texto": "máximo 3 palabras", "lugar": [lon, lat], "desde": "palabras exactas"}],
+   "flechas": [{"puntos": [[lon, lat], [lon, lat]], "desde": "palabras exactas"}],
+   "broll": {"motivo": "tratado", "desde": "palabras exactas"}}]}
+
+REGLAS
+- La primera escena no lleva "desde". Todo "desde" copia 2 o 3 palabras que aparecen tal cual en el guion, en orden.
+- Cada escena con 1 o 2 cosas, nunca vacía. "titulo" solo en 5 a 7 escenas clave (arranque, cada peldaño, respuesta).
+- "año" en cada escena donde cambia la época. Textos en pantalla cortos: titulo 5 palabras, cifra 4, etiquetas y pines 3.
+  En pantalla las cifras pueden ir con número (1859, 12 mil km²). La voz ya las dice con letra.
+- Zonas: "pais:XXX" con código ISO de 3 letras, "estado:ISO:nombre" (estado:USA:texas) o "territorio:nombre_corto" definido
+  en "territorios" (de 6 a 14 puntos). Estilos: oro (protagonista), rojo (pérdida o conflicto), crema (contexto),
+  contorno (solo borde), foco (oscurece lo demás).
+- "camara": ancho de 3 grados (una ciudad) a 60 (un continente). Entre mapas seguidos cambia mucho el ancho para que el corte pegue.
+- "broll" es un dibujo animado que tapa el mapa de 3 a 5 segundos. Motivos: muralla, barco, tratado, ejercito, ciudad, tren,
+  avion, montanas, rio, corona, bandera, batalla, multitud, reloj, puente, brujula, frontera, libro, fuego, dinero.
+  De 5 a 7 por video. Nunca dos broll seguidos. La primera y la última escena son de mapa.
+- Coordenadas reales con máximo 2 decimales (lon negativa al oeste, lat negativa al sur). Sin campos vacíos.
+"""
+
+PASO_DIRECCION = """Eres el director de animación 3D de STORY. Recibes un guion final y su esqueleto.
+Dirige el video con UN CORTE CADA 2.5 A 4 SEGUNDOS (12 a 18 escenas), con modelos 3D reales.
+Reglas de STORY para el 3D: la cámara nunca se queda quieta (cada toma se acerca o se desliza); lo que pasa en pantalla cae
+justo antes de su palabra; la luz sigue el tono de lo que se cuenta (clara para explicar, cálida para el peligro, nocturna
+para el misterio); nada a menos de 2 m del lente tapando lo importante; una cifra va discreta arriba, sin tapar el objeto;
+la imagen muestra la evidencia, la voz no describe lo que ya se ve.
 
 ESCENA 3D (el tipo principal, 70 a 85 por ciento)
 {"desde": "2 o 3 palabras exactas del guion", "tipo": "3d", "cifra": "opcional, máximo 4 palabras",
  "modelo": {
    "objetos": [
-     {"id": "tiburon", "catalogo": "shark", "tamano": 2.5, "pos": [0, 0.6, 0], "rot": [0, 30, 0]},
-     {"id": "mesa", "catalogo": "table", "tamano": 1.6, "pos": [0, 0, 0]},
-     {"id": "flecha_base", "forma": "cilindro", "radio": 0.02, "alto": 0.5, "pos": [1, 1, 0], "color": "#FF5A4E"}
+     {"id": "cebolla", "catalogo": "onion", "tamano": 0.1, "pos": [0, 0, 0], "rot": [0, 30, 0]},
+     {"id": "tabla", "catalogo": "cutting board", "tamano": 0.4, "pos": [0, 0, 0]},
+     {"id": "base", "forma": "cilindro", "radio": 0.02, "alto": 0.5, "pos": [1, 1, 0], "color": "#FF5A4E"}
    ],
-   "camara": [{"t": 0, "pos": [4, 2.5, 5], "mira": [0, 1, 0]}, {"t": 1, "pos": [1.6, 1.4, 2], "mira": [0, 1, 0]}],
-   "animar": [{"id": "tiburon", "t0": 0, "t1": 1, "girar": [0, 40, 0]}],
-   "etiquetas": [{"texto": "aleta", "en": [0, 2, 0], "t0": 0.4}],
-   "flechas": [{"de": [2, 2.5, 1], "a": [0.3, 1.6, 0], "t0": 0.5}]
+   "camara": [{"t": 0, "pos": [0.6, 0.4, 0.7], "mira": [0, 0.05, 0]}, {"t": 1, "pos": [0.25, 0.15, 0.3], "mira": [0, 0.05, 0]}],
+   "animar": [{"id": "cebolla", "t0": 0, "t1": 1, "girar": [0, 40, 0]}],
+   "etiquetas": [{"texto": "capa", "en": [0, 0.12, 0], "t0": 0.4}],
+   "flechas": [{"de": [0.3, 0.3, 0.1], "a": [0.05, 0.08, 0], "t0": 0.5}]
  }}
 REGLAS DEL 3D
-- Usa SIEMPRE modelos reales con "catalogo": el nombre EXACTO de una categoría de la lista que te doy. Elige la categoría
-  más cercana a lo que dice la voz (para "guitarra" usa "guitar"; para un animal, su categoría). "tamano" es la medida mayor
-  del objeto real en metros (un tiburón 2.5, una guitarra 1.0, una taza 0.12). Los modelos se apoyan solos en el piso (y = 0).
-- PROHIBIDO armar con formas simples algo orgánico o reconocible: partes del cuerpo (dedos, manos, ojos, dientes), personas,
-  animales, comida, plantas, vehículos. Si no hay categoría para eso, muestra otro objeto REAL de la lista que cuente la
-  misma idea (para "tus dedos en el agua" usa "bathtub", "faucet" o "towel"), o usa una escena de ilustración.
+- Usa SIEMPRE modelos reales con "catalogo": el nombre EXACTO de una categoría de la lista que te doy, la más cercana a lo
+  que dice la voz. "tamano" es la medida mayor del objeto real en metros. Los modelos se apoyan solos en el piso (y = 0).
+- PROHIBIDO armar con formas simples algo orgánico o reconocible: partes del cuerpo, personas, animales, comida, plantas,
+  vehículos. Si no hay categoría, muestra otro objeto REAL de la lista que cuente la misma idea, o usa una ilustración.
   Una escena hecha solo de formas simples se elimina automáticamente.
 - Formas simples ("forma": caja, cilindro, cono, esfera, toro, capsula, engrane, resorte, tubo, plano) SOLO para piezas que
-  no existan en la lista o para señalar algo (un piso, una base, un corte, un engrane escondido), con "color" y opcional
-  "material" (metal, madera, plastico, vidrio, brillo, luz).
-- Pocos objetos por escena (1 a 4) y bien acomodados: que no se encimen. Distancia entre objetos acorde a su tamaño.
-- "camara": 2 a 4 puntos con "t" de 0 a 1. Siempre se mueve: abre amplio y se acerca al detalle, o rodea el objeto.
-  Distancia de la cámara de 1.5 a 3 veces el tamaño del objeto. "mira" al centro del detalle (a media altura del objeto).
-- "animar": "girar" [x,y,z] grados, "mover" [x,y,z], "escala", "aparece": true, "desaparece": true, "girar_siempre", "rebote".
-- Escenas seguidas pueden repetir el set con otra cámara (como cortes de cámara del mismo lugar).
-- "etiquetas" de 1 a 2 palabras y "flechas" para señalar la pieza que explica la voz.
+  no existan en la lista o para señalar algo, con "color" y opcional "material" (metal, madera, plastico, vidrio, brillo, luz).
+- Pocos objetos por escena (1 a 4) sin encimarse. "camara": 2 a 4 puntos con "t" de 0 a 1, a 1.5 a 3 veces el tamaño del objeto.
+- "animar": "girar", "mover", "escala", "aparece", "desaparece", "girar_siempre", "rebote".
+- Escenas seguidas pueden repetir el set con otra cámara. "etiquetas" de 1 a 2 palabras, "flechas" para señalar la pieza.
 
 ESCENA ILUSTRACION (10 a 20 por ciento, para ideas abstractas)
 {"desde": "palabras exactas", "tipo": "ilustracion", "motivo": "reloj", "titulo": "máximo 5 palabras"}
@@ -347,14 +209,39 @@ Motivos: muralla, barco, tratado, ejercito, ciudad, tren, avion, montanas, rio, 
 brujula, frontera, libro, fuego, dinero.
 
 REGLAS GENERALES
-- La primera escena no lleva "desde" y es 3D con el objeto del gancho.
-- Todo "desde" copia 2 a 3 palabras que aparecen tal cual en el guion, en orden.
+- La primera escena no lleva "desde" y es 3D con el objeto del arranque.
+- Todo "desde" copia 2 o 3 palabras que aparecen tal cual en el guion, en orden.
 - Nunca dos ilustraciones seguidas. JSON compacto, números con máximo 2 decimales.
 
 Responde SOLO con JSON {"escenas": [ ... ]}
 """
 
+PASO_AUDITORIA = """Eres el script doctor de STORY. Recibes un guion de short y lo que ya encontró el revisor automático.
+Revísalo con el Método Eslabón y sé exigente.
 
+""" + METODO + """
+
+PREGUNTAS DEL REVISOR
+1. ¿Explica un mecanismo (una cadena de causas) o solo cuenta una anécdota?
+2. ¿La primera frase es una pregunta de arranque concreta, con un dato, sin fórmulas?
+3. ¿Cada peldaño contesta el anterior, trae un dato nuevo y pesa más? Marca el peldaño flojo.
+4. ¿Hay datos sin fuente, vagos o exagerados?
+5. ¿La respuesta cierra la pregunta y la última frase regresa a la primera?
+6. ¿Suena a persona de México hablando, con frases cortas, sin muletillas ni frases hechas?
+Luego REESCRIBE el guion corrigiendo lo que encontraste, con 125 a 150 palabras, cifras con letra, sin inventar datos.
+
+Responde SOLO con JSON
+{"calificacion": 1 a 10 del guion recibido, "problemas": ["problema concreto y en qué frase"], "funciona": ["lo que se protegió"],
+ "guion": "guion reescrito"}
+"""
+
+# nombres de antes, por si algo de fuera los busca
+PASO_GUION = PROMPT_GUION_CURIOSIDAD
+SISTEMA = PROMPT_GUION
+SISTEMA_CURIOSIDADES = PROMPT_GUION_CURIOSIDAD
+
+
+# ================================ llamadas ================================
 _ESFUERZO_OK = {"valor": True}  # si la API no acepta el ajuste de esfuerzo, se deja de mandar
 
 
@@ -362,9 +249,10 @@ def _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas):
     params = dict(model=MODELO, max_tokens=max_tokens, messages=[{"role": "user", "content": contenido}],
                   system=[{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}])
     if buscar:
-        params["tools"] = [{"type": "web_search_20250305", "name": "web_search", "max_uses": busquedas or int(os.environ.get("STORY_BUSQUEDAS", "3"))}]
+        params["tools"] = [{"type": "web_search_20250305", "name": "web_search",
+                            "max_uses": busquedas or int(os.environ.get("STORY_BUSQUEDAS", "3"))}]
     if _ESFUERZO_OK["valor"]:
-        # esfuerzo bajo: el modelo piensa poco y gasta sus tokens en el JSON (antes se le iban pensando y se cortaba)
+        # esfuerzo bajo: el modelo piensa poco y gasta sus tokens en el JSON
         params["extra_body"] = {"output_config": {"effort": os.environ.get("STORY_ESFUERZO", "low")}}
     try:
         with cliente.messages.stream(**params) as flujo:
@@ -378,74 +266,390 @@ def _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas):
         raise
 
 
+def _texto_de(r):
+    return "".join(getattr(b, "text", "") or "" for b in getattr(r, "content", []) or [] if getattr(b, "type", "") == "text")
+
+
+def _json_de(texto):
+    """El primer objeto JSON útil del texto (tolera texto antes, después y JSON cortado)."""
+    for i in [m.start() for m in re.finditer(r"\{", texto or "")][:6]:
+        for trozo in (texto[i:texto.rfind("}") + 1], texto[i:]):
+            if not trozo:
+                continue
+            try:
+                datos = json.loads(trozo)
+            except ValueError:
+                try:
+                    datos = json.loads(repair_json(trozo))
+                except Exception:
+                    datos = None
+            if isinstance(datos, dict) and datos:
+                return datos
+    return None
+
+
 def _llamar(cliente, sistema, contenido, max_tokens, buscar=False, busquedas=None):
-    """Pide JSON a la IA. Si la respuesta se corta antes del JSON (se le acabó el espacio), lo intenta una vez más
-    con el doble de espacio y la indicación de ir directo al JSON."""
+    """Pide JSON a la IA, con un segundo intento si no llega. Lo usan los cortos de ficción y /auditar."""
     ultimo = None
     for intento in range(2):
         tope = max_tokens if not intento else min(32000, int(max_tokens * 2))
         pedido = contenido if not intento else contenido + "\n\nResponde DIRECTO con el JSON, sin explicaciones antes ni después."
         r = _una_llamada(cliente, sistema, pedido, tope, buscar, busquedas)
-        texto = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
-        i = texto.find("{")
-        if i >= 0:
-            try:
-                datos = json.loads(repair_json(texto[i:]))
-            except Exception:
-                datos = None
-            if isinstance(datos, dict) and datos:
-                return datos
-        ultimo = r.stop_reason
+        datos = _json_de(_texto_de(r))
+        if datos:
+            return datos
+        ultimo = getattr(r, "stop_reason", None)
         print(f"Respuesta de la IA sin JSON útil (motivo {ultimo}, intento {intento + 1})")
     raise ValueError(f"La IA no devolvió el formato esperado (motivo {ultimo}). Intenta de nuevo.")
 
 
-def escribir_curiosidad(tema, api_key=None, estilo_texto="", aviso=lambda *a: None):
-    """Tres pasos: esqueleto y guion (con búsqueda), auditoría Zepfilms que reescribe, y dirección 3D con modelos reales."""
-    cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
-    base = _llamar(cliente, PASO_GUION, f"Tema del video: {tema}\n\n{estilo_texto}".strip(), 6000, buscar=True,
-                   busquedas=int(os.environ.get("STORY_BUSQUEDAS_CURIOSIDAD", "2")))
+class Presupuesto:
+    """Cuenta las llamadas de un tema. Las de reparación (incluido repetir un JSON roto) tienen tope duro."""
+    def __init__(self, max_reparaciones=MAX_REPARACIONES):
+        self.max_reparaciones = max_reparaciones
+        self.llamadas = []
+
+    @property
+    def reparaciones(self):
+        return sum(1 for _, rep in self.llamadas if rep)
+
+    def puede_reparar(self):
+        return self.reparaciones < self.max_reparaciones
+
+    def gastar(self, paso, reparacion=False):
+        if reparacion and not self.puede_reparar():
+            raise RuntimeError("Se acabaron las llamadas de reparación de este tema")
+        self.llamadas.append((paso, reparacion))
+
+
+_PRESUPUESTOS = {}     # slug -> (hora, Presupuesto): si mapas falla y fabrica pasa a curiosidad, se comparte el tope
+_INVESTIGACIONES = {}  # slug -> (hora, investigación): la curiosidad de respaldo no vuelve a pagar la búsqueda
+_VIGENCIA = 30 * 60
+
+
+def _slug(tema):
+    s = unicodedata.normalize("NFD", (tema or "").lower())
+    s = "".join(c for c in s if c.isalnum() or c == " ")
+    return "-".join(s.split()[:6])
+
+
+def _presupuesto(tema):
+    clave = _slug(tema)
+    hora, p = _PRESUPUESTOS.get(clave, (0, None))
+    if p is None or time.time() - hora > _VIGENCIA:
+        p = Presupuesto()
+    _PRESUPUESTOS[clave] = (time.time(), p)
+    return p
+
+
+def _cerrar_presupuesto(tema):
+    _PRESUPUESTOS.pop(_slug(tema), None)
+
+
+def reiniciar():
+    """Olvida presupuestos e investigaciones guardadas (para pruebas)."""
+    _PRESUPUESTOS.clear()
+    _INVESTIGACIONES.clear()
+
+
+def _pedir(cliente, pres, sistema, contenido, max_tokens, paso, buscar=False, busquedas=None, reparacion=False):
+    """Una llamada que debe regresar JSON. Si llega roto y queda presupuesto, se repite una vez (cuenta como reparación)."""
+    pres.gastar(paso, reparacion)
+    r = _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas)
+    datos = _json_de(_texto_de(r))
+    if datos is None and pres.puede_reparar():
+        print(f"{paso}: la respuesta no trajo JSON útil (motivo {getattr(r, 'stop_reason', None)}), reintento")
+        pres.gastar(paso + " (JSON roto)", True)
+        r = _una_llamada(cliente, sistema, contenido + "\n\nResponde DIRECTO con el JSON, sin texto antes ni después.",
+                         min(32000, max_tokens * 2), buscar, busquedas)
+        datos = _json_de(_texto_de(r))
+    if datos is None:
+        raise ValueError(f"La IA no devolvió el formato esperado en {paso}. Intenta de nuevo.")
+    return datos, r
+
+
+def _cliente(api_key=None):
+    return anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
+
+
+# ================================ a. investigación ================================
+def _url_norm(u):
+    u = (u or "").strip().lower()
+    u = re.sub(r"^https?://", "", u)
+    u = re.sub(r"^www\.", "", u)
+    u = re.split(r"[?#]", u)[0]
+    return u.rstrip("/")
+
+
+def _campo(x, nombre):
+    return x.get(nombre) if isinstance(x, dict) else getattr(x, nombre, None)
+
+
+def _urls_vistas(r):
+    """Las URL que la búsqueda web sí devolvió (resultados y citas). Vacío si no hubo búsqueda."""
+    vistas = set()
+    for b in _campo(r, "content") or []:
+        if _campo(b, "type") == "web_search_tool_result":
+            contenido = _campo(b, "content")
+            for x in contenido if isinstance(contenido, list) else []:
+                if _campo(x, "url"):
+                    vistas.add(_url_norm(_campo(x, "url")))
+        for c in _campo(b, "citations") or []:
+            if _campo(c, "url"):
+                vistas.add(_url_norm(_campo(c, "url")))
+    return vistas
+
+
+def _vista(url, vistas):
+    u = _url_norm(url)
+    return any(u == v or u.startswith(v + "/") or v.startswith(u + "/") for v in vistas)
+
+
+def investigar(tema, modo="mapas", cliente=None, pres=None, busquedas=None):
+    """Paso a: hechos con fuente. Si la búsqueda devolvió resultados, solo pasan los hechos cuya URL está entre ellos."""
+    clave = _slug(tema)
+    hora, guardada = _INVESTIGACIONES.get(clave, (0, None))
+    if guardada and time.time() - hora < _VIGENCIA:
+        return json.loads(json.dumps(guardada))
+    cliente = cliente or _cliente()
+    pres = pres or _presupuesto(tema)
+    var = "STORY_BUSQUEDAS_CURIOSIDAD" if modo == "curiosidades" else "STORY_BUSQUEDAS"
+    busquedas = busquedas or int(os.environ.get(var, "3"))
+    tipo = "una curiosidad de objetos, cuerpo, naturaleza o vida diaria" if modo == "curiosidades" else "historia y geografía con mapas"
+    datos, r = _pedir(cliente, pres, PROMPT_INVESTIGACION, f"Tema del video ({tipo}): {tema}", 4000, "investigación",
+                      buscar=True, busquedas=busquedas)
+    vistas = _urls_vistas(r)
+    hechos, rechazados = [], []
+    for i, h in enumerate(datos.get("hechos") or []):
+        if not isinstance(h, dict):
+            continue
+        url = str(h.get("fuente") or h.get("url") or "").strip()
+        dato = str(h.get("dato") or "").strip()
+        if not dato or not re.match(r"^https?://[^\s/]+\.[^\s]+$", url):
+            rechazados.append(dato or str(h)[:80])
+            continue
+        h = {"id": str(h.get("id") or f"h{i + 1}"), "dato": dato, "fuente": url, "cita": str(h.get("cita") or "").strip()[:300],
+             "verificado": _vista(url, vistas) if vistas else None}
+        if h["verificado"] is False:  # la IA citó una página que su búsqueda nunca le mostró
+            rechazados.append(dato)
+            continue
+        hechos.append(h)
+    if len(hechos) < HECHOS_MIN:
+        raise ValueError(f"La investigación solo encontró {len(hechos)} datos con fuente comprobable. Prueba con otro enfoque del tema.")
+    inv = {"pregunta": str(datos.get("pregunta") or "").strip(), "mecanismo": str(datos.get("mecanismo") or "").strip(),
+           "eslabon_escondido": datos.get("eslabon_escondido"), "hechos": hechos,
+           "descartados": [str(x) for x in (datos.get("descartados") or [])][:6], "rechazados": rechazados[:10],
+           "busqueda_comprobada": bool(vistas)}
+    _INVESTIGACIONES[clave] = (time.time(), inv)
+    return json.loads(json.dumps(inv))
+
+
+def _resumen_hechos(inv):
+    return json.dumps({"pregunta": inv.get("pregunta"), "mecanismo": inv.get("mecanismo"),
+                       "eslabon_escondido": inv.get("eslabon_escondido"),
+                       "hechos": [{"id": h["id"], "dato": h["dato"]} for h in inv["hechos"]]}, ensure_ascii=False)
+
+
+# ================================ b. guion + d. revisión ================================
+def _referencias(tema):
+    try:
+        return anticopia.todas(excluir_slug=_slug(tema) or None), anticopia.ganchos_propios(excluir_slug=_slug(tema) or None)
+    except Exception as err:  # el filtro nunca tumba un video por no poder leer el disco
+        print("Anti copia sin referencias:", err)
+        return [], []
+
+
+def _revisado(cliente, pres, base, inv, modo, tema, aviso):
+    """Revisa en código y, si queda algo que el código no arregla, pide reparación (con tope)."""
+    refs, ganchos = _referencias(tema)
+    pregunta = base.get("pregunta") or inv.get("pregunta")
+    guion, rev, rep = revisor.revisar_guion(base.get("guion"), modo, inv["hechos"], base.get("revelacion"), pregunta, refs, ganchos)
+    while rep["duros"] and pres.puede_reparar():
+        aviso("Corrigiendo el guion")
+        pedido = json.dumps({"guion": guion, "problemas": rep["duros"] + rep["avisos"], "palabras": rep.get("palabras"),
+                             "hechos": [{"id": h["id"], "dato": h["dato"]} for h in inv["hechos"]]}, ensure_ascii=False)
+        try:
+            arreglo, _ = _pedir(cliente, pres, PROMPT_REPARAR, pedido, 3000, "reparar guion", reparacion=True)
+        except (ValueError, RuntimeError) as err:
+            print("Reparación del guion falló:", err)
+            break
+        if not arreglo.get("guion"):
+            continue
+        nuevo = revisor.revisar_guion(arreglo["guion"], modo, inv["hechos"], arreglo.get("revelacion") or rev, pregunta, refs, ganchos)
+        if len(nuevo[2]["duros"]) <= len(rep["duros"]) or rep.get("bloqueante"):
+            guion, rev, rep = nuevo
+    if rep.get("bloqueante") and os.environ.get("STORY_ANTICOPIA", "estricto") != "aviso":
+        raise ValueError("El guion se parece demasiado a otro texto o repite un gancho del canal. " + "; ".join(rep["duros"])[:300])
+    return guion, rev, rep
+
+
+def _fuentes(base, inv):
+    usados = set()
+    for t in base.get("trazas") or []:
+        if isinstance(t, dict):
+            usados |= {str(i) for i in (t.get("hechos") or [t.get("hecho")]) if i}
+    for e in base.get("eslabones") or []:
+        if isinstance(e, dict) and e.get("hecho"):
+            usados.add(str(e["hecho"]))
+    elegidos = [h for h in inv["hechos"] if h["id"] in usados] or inv["hechos"]
+    return list(dict.fromkeys(h["fuente"] for h in elegidos))
+
+
+def _esqueleto(base, inv, guion):
+    """El esqueleto con las mismas claves que ya muestra el bot (texto_auditoria)."""
+    frs = anticopia.frases(guion)
+    pasos = [e.get("texto", "") if isinstance(e, dict) else str(e) for e in base.get("eslabones") or []]
+    es = dict(base.get("esqueleto") or {})
+    es.setdefault("premisa", base.get("mecanismo") or inv.get("mecanismo"))
+    es.setdefault("gancho", frs[0] if frs else "")
+    es.setdefault("promesa", base.get("pregunta") or inv.get("pregunta"))
+    if pasos:
+        es.setdefault("pasos", pasos)
+    es.setdefault("remate", base.get("respuesta"))
+    es["cierre"] = frs[-1] if frs else es.get("cierre", "")
+    es["gancho"] = frs[0] if frs else es.get("gancho", "")
+    return {k: v for k, v in es.items() if v}
+
+
+def _auditoria(rep_g, rep_e=None, inv=None):
+    funciona = [f"{rep_g.get('palabras')} palabras"]
+    if not rep_g.get("bloqueante"):
+        funciona.append("sin frases copiadas y con gancho nuevo")
+    if inv:
+        funciona.append(f"{len(inv['hechos'])} hechos con fuente" + (" comprobada por la búsqueda" if inv.get("busqueda_comprobada") else ""))
+    problemas = rep_g.get("duros", []) + rep_g.get("avisos", []) + (rep_e or {}).get("duros", [])
+    return {"calificacion": revisor.calificar(rep_g, rep_e), "problemas": problemas[:8], "funciona": funciona,
+            "reparado_en_codigo": (rep_g.get("reparado", []) + (rep_e or {}).get("reparado", []))[:20]}
+
+
+def _guion(cliente, pres, tema, inv, estilo_texto, modo, aviso):
+    sistema = PROMPT_GUION_CURIOSIDAD if modo == "curiosidades" else PROMPT_GUION
+    pedido = f"Tema del video: {tema}\n\nINVESTIGACIÓN\n{_resumen_hechos(inv)}\n\n{estilo_texto}".strip()
+    base, _ = _pedir(cliente, pres, sistema, pedido, 3000, "guion")
     if not base.get("guion"):
         raise ValueError("El guionista no devolvió el guion. Intenta de nuevo.")
-    aviso("Auditando el guion")
-    try:
-        aud = _llamar(cliente, PASO_AUDITORIA, json.dumps({"esqueleto": base.get("esqueleto"), "guion": base["guion"]}, ensure_ascii=False), 3000)
-        if aud.get("guion") and 80 <= len(aud["guion"].split()) <= 190:
-            base["guion_original"] = base["guion"]
-            base["guion"] = aud["guion"]
-            if aud.get("revelacion"):
-                base["revelacion"] = aud["revelacion"]
-        base["auditoria"] = {k: aud.get(k) for k in ("calificacion", "problemas", "funciona")}
-    except Exception as err:
-        base["auditoria"] = {"error": str(err)[:200]}
+    guion, rev, rep = _revisado(cliente, pres, base, inv, modo, tema, aviso)
+    return base, guion, rev, rep
+
+
+# ================================ c. dirección ================================
+_GEO = {"claves": None, "cargado": False}
+
+
+def _claves_geo():
+    """Las zonas que el motor sabe pintar (para validar sin abrir el motor). None si no se pueden leer."""
+    if os.environ.get("STORY_VALIDAR_ZONAS", "1") == "0":
+        return None
+    if not _GEO["cargado"]:
+        _GEO["cargado"] = True
+        try:
+            ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "datos", "geo.json.gz")
+            with gzip.open(ruta, "rt", encoding="utf-8") as f:
+                _GEO["claves"] = frozenset(json.load(f).keys())
+        except Exception as err:
+            print("No pude leer las zonas del mapa:", err)
+    return _GEO["claves"]
+
+
+def _dirigir(cliente, pres, sistema, pedido, modo, guion, max_tokens, aviso):
+    dire, _ = _pedir(cliente, pres, sistema, pedido, max_tokens, "dirección")
+    claves = _claves_geo() if modo == "mapas" else None
+    escenas, terr, rep = revisor.revisar_escenas(dire.get("escenas"), guion, modo, dire.get("territorios"), claves)
+    if rep["duros"] and pres.puede_reparar():
+        aviso("Ajustando las escenas")
+        nota = "\n\nTU DIRECCIÓN ANTERIOR TUVO ESTOS PROBLEMAS, corrígelos. " + "; ".join(rep["duros"] + rep["reparado"][:8])
+        try:
+            otra, _ = _pedir(cliente, pres, sistema, pedido + nota, max_tokens, "reparar dirección", reparacion=True)
+            e2, t2, r2 = revisor.revisar_escenas(otra.get("escenas"), guion, modo, otra.get("territorios"), claves)
+            if len(r2["duros"]) < len(rep["duros"]) or len(e2) > len(escenas):
+                dire, escenas, terr, rep = otra, e2, t2, r2
+        except (ValueError, RuntimeError) as err:
+            print("Reparación de la dirección falló:", err)
+    if len(escenas) < ESCENAS_MIN.get(modo, 4):
+        raise ValueError("El director no armó suficientes escenas. Intenta de nuevo.")
+    return dire, escenas, terr, rep
+
+
+# ================================ entradas públicas ================================
+def escribir(tema, api_key=None, estilo_texto="", modo="mapas"):
+    """Guion de mapas con el Método Eslabón. Las reparaciones van por dentro y tienen tope; ya no hay reintento completo."""
+    return _escribir(tema, api_key, estilo_texto, modo)
+
+
+def _escribir(tema, api_key=None, estilo_texto="", modo="mapas", busquedas=None, aviso=lambda *a: None):
+    cliente = _cliente(api_key)
+    pres = _presupuesto(tema)
+    inv = investigar(tema, "mapas", cliente, pres, busquedas)
+    base, guion, rev, rep_g = _guion(cliente, pres, tema, inv, estilo_texto, "mapas", aviso)
+    pedido = (f"GUION FINAL\n{guion}\n\nHECHOS\n{_resumen_hechos(inv)}\n\n"
+              "Recuerda que cada desde copia palabras exactas de este guion, en orden.")
+    dire, escenas, terr, rep_e = _dirigir(cliente, pres, PROMPT_DIRECCION_MAPAS, pedido, "mapas", guion,
+                                          int(os.environ.get("STORY_TOKENS", "12000")), aviso)
+    metodo = {k: base.get(k) or inv.get(k) for k in ("pregunta", "mecanismo", "eslabones", "respuesta")}
+    spec = {
+        "titulo": base.get("titulo") or tema, "descripcion": base.get("descripcion", ""), "fuentes": _fuentes(base, inv),
+        "guion": guion, "revelacion": rev, "latitud_media": dire.get("latitud_media", 30), "escenas": escenas,
+        "formato": "vertical", "modo": modo or "mapas",
+        "metodo": {k: v for k, v in metodo.items() if v}, "hechos": inv["hechos"], "esqueleto": _esqueleto(base, inv, guion),
+        "auditoria": _auditoria(rep_g, rep_e, inv), "revision": {"guion": rep_g, "escenas": rep_e},
+        "llamadas": len(pres.llamadas),
+    }
+    if terr:
+        spec["territorios"] = terr
+    _cerrar_presupuesto(tema)
+    return spec
+
+
+def escribir_curiosidad(tema, api_key=None, estilo_texto="", aviso=lambda *a: None):
+    """Curiosidad en 3D con el Método Eslabón: investigación, guion, revisión en código y dirección 3D con modelos reales."""
+    cliente = _cliente(api_key)
+    pres = _presupuesto(tema)
+    inv = investigar(tema, "curiosidades", cliente, pres)
+    base, guion, rev, rep_g = _guion(cliente, pres, tema, inv, estilo_texto, "curiosidades", aviso)
     aviso("Dirigiendo las escenas 3D")
+    esq = _esqueleto(base, inv, guion)
     try:
         from . import catalogo
-        cats = catalogo.categorias_para(base.get("objetos") or [], base.get("guion", ""))
+        cats = catalogo.categorias_para(base.get("objetos") or [], guion)
     except Exception:
         cats = []
     lista = ("CATEGORÍAS DISPONIBLES PARA \"catalogo\": " + ", ".join(cats)) if cats else \
         "El catálogo de modelos todavía se está preparando: no uses \"catalogo\", arma los objetos con formas simples bien proporcionadas."
-    dire = _llamar(cliente, PASO_DIRECCION, f"{lista}\n\nESQUELETO\n{json.dumps(base.get('esqueleto'), ensure_ascii=False)}\n\nGUION FINAL\n{base['guion']}", 16000)
-    escenas = dire.get("escenas") or []
-    if len(escenas) < 4:
-        raise ValueError("El director no armó suficientes escenas. Intenta de nuevo.")
-    spec = dict(base, escenas=escenas, formato="vertical", modo="curiosidades", latitud_media=30)
+    pedido = f"{lista}\n\nESQUELETO\n{json.dumps(esq, ensure_ascii=False)}\n\nGUION FINAL\n{guion}"
+    _, escenas, _, rep_e = _dirigir(cliente, pres, PASO_DIRECCION, pedido, "curiosidades", guion, 16000, aviso)
+    spec = dict(base, guion=guion, revelacion=rev, escenas=escenas, formato="vertical", modo="curiosidades", latitud_media=30,
+                fuentes=_fuentes(base, inv), hechos=inv["hechos"], esqueleto=esq,
+                metodo={k: v for k, v in (("pregunta", inv.get("pregunta")), ("mecanismo", inv.get("mecanismo"))) if v},
+                auditoria=_auditoria(rep_g, rep_e, inv), revision={"guion": rep_g, "escenas": rep_e}, llamadas=len(pres.llamadas))
+    spec.pop("trazas", None)
+    _cerrar_presupuesto(tema)
     return spec
 
 
-def auditar_texto(texto, api_key=None):
-    """Para el comando /auditar: diagnóstico Zepfilms de cualquier guion que pegue el dueño, con la versión reescrita."""
-    cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
-    return _llamar(cliente, PASO_AUDITORIA, json.dumps({"esqueleto": None, "guion": texto}, ensure_ascii=False), 3000)
-
-
 def esqueleto(tema, api_key=None):
-    """Para el comando /esqueleto: solo la escaleta y el guion, sin hacer video."""
-    cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
-    return _llamar(cliente, PASO_GUION, f"Tema del video: {tema}", 6000, buscar=True)
+    """Para /esqueleto: investigación, escaleta y guion revisado, sin escenas ni video. Trae su propia auditoría."""
+    cliente = _cliente(api_key)
+    pres = _presupuesto(tema)
+    modo = "mapas"
+    try:
+        from .fabrica import modo_de
+        modo = "curiosidades" if modo_de(tema) == "curiosidades" else "mapas"
+    except Exception:
+        pass
+    inv = investigar(tema, modo, cliente, pres)
+    base, guion, rev, rep = _guion(cliente, pres, tema, inv, "", modo, lambda *a: None)
+    _cerrar_presupuesto(tema)
+    return dict(base, guion=guion, revelacion=rev, esqueleto=_esqueleto(base, inv, guion), hechos=inv["hechos"],
+                fuentes=_fuentes(base, inv), auditoria=_auditoria(rep, None, inv), llamadas=len(pres.llamadas))
 
 
-# la estructura dopamínica manda en todos los guiones
-SISTEMA = SISTEMA + "\n\n" + DOPAMINA
-SISTEMA_CURIOSIDADES = SISTEMA_CURIOSIDADES + "\n\n" + DOPAMINA
+def auditar_texto(texto, api_key=None):
+    """Para /auditar: el revisor en código primero (gratis) y una llamada que diagnostica y reescribe."""
+    refs, ganchos = _referencias("")
+    limpio, _, rep = revisor.revisar_guion(texto, "mapas", None, None, None, refs, ganchos)
+    cliente = _cliente(api_key)
+    pedido = json.dumps({"guion": texto, "revisor_automatico": rep["duros"] + rep["avisos"]}, ensure_ascii=False)
+    aud = _llamar(cliente, PASO_AUDITORIA, pedido, 3000)
+    problemas = list(dict.fromkeys([str(p) for p in (aud.get("problemas") or [])] + rep["duros"] + rep["avisos"]))
+    nuevo = revisor.limpiar(aud.get("guion") or limpio)
+    return dict(aud, guion=nuevo, problemas=problemas[:10], calificacion=aud.get("calificacion") or revisor.calificar(rep))

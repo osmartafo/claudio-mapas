@@ -45,6 +45,10 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
             return {"calificacion": 8, "problemas": ["prueba"], "funciona": ["prueba"], "lineas": corto["lineas"],
                     "resaltar": corto.get("resaltar", []), "cierre": corto.get("cierre")}
         return {k: corto[k] for k in corto if k not in ("sets", "escenas")} | {"narrador_voz": "narrador_suspenso"}
+    if "INVESTIGADOR" in s:  # paso de investigación del Método Eslabón
+        return {"pregunta": "¿Por qué no se desafina?", "mecanismo": "el engrane solo avanza si lo empujas",
+                "hechos": [{"id": f"h{i}", "dato": f"dato de prueba {i}", "fuente": f"https://ejemplo.org/{i}", "cita": "prueba"}
+                           for i in range(1, 5)]}
     spec = json.load(open(os.path.join(RAIZ, "ejemplos", "guitarra", "spec_cat.json")))
     if "director de animación 3D" in s:
         return {"escenas": spec["escenas"]}
@@ -57,6 +61,21 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
 def preparar_simulacion():
     from story import guionista, guion_ficcion, voz, motor
     guionista._llamar = claude_falso
+
+    class _Bloque:
+        type = "text"
+
+        def __init__(self, texto):
+            self.text = texto
+
+    class _Respuesta:  # el Método Eslabón llama paso por paso con _una_llamada: se responde igual que claude_falso
+        stop_reason = "end_turn"
+
+        def __init__(self, datos):
+            self.content = [_Bloque(json.dumps(datos, ensure_ascii=False))]
+
+    guionista._una_llamada = lambda cliente, sistema, contenido, max_tokens, buscar, busquedas: \
+        _Respuesta(claude_falso(cliente, sistema, contenido, max_tokens, buscar, busquedas))
     guion_ficcion._llamar = claude_falso
     voz.generar = voz_falsa
     mapa = json.load(open(os.path.join(RAIZ, "ejemplos", "mexico-perdido", "spec.json")))

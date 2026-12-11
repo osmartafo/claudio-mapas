@@ -43,8 +43,8 @@ CEREBROS = {
     },
     "curioso": {
         "nombre": "Amigo curioso",
-        "voz_texto": "Tono de amigo listo que te explica algo cotidiano con chispa y cariño. Segunda persona, coloquial mexicano, frases cortas, alguna exclamación natural (no manches, fíjate). Cero solemnidad.",
-        "gancho": "Abre señalando algo concreto que el espectador tiene o ve todos los días y dile que no es lo que cree.",
+        "voz_texto": "Tono de amigo listo que te explica algo cotidiano con chispa y cariño. Segunda persona, coloquial mexicano, frases cortas, sin muletillas ni exclamaciones de relleno. Cero solemnidad.",
+        "gancho": "Abre con algo concreto que el espectador tiene o ve todos los días y el detalle exacto que no cuadra.",
     },
     "datos": {
         "nombre": "Contador de datos",
@@ -154,4 +154,5 @@ def describir(e):
 
 def instrucciones_guion(e):
     c = CEREBROS.get(e.get("cerebro")) or CEREBROS["documentalista"]
-    return f"ESTILO DE ESCRITURA DE ESTE VIDEO ({c['nombre']}). {c['voz_texto']} {c['gancho']} Mantén la estructura de retención y las reglas del formato."
+    return (f"ESTILO DEL NARRADOR DE ESTE VIDEO ({c['nombre']}). {c['voz_texto']} {c['gancho']} "
+            "El estilo cambia el tono, nunca el Método Eslabón ni las reglas del formato.")

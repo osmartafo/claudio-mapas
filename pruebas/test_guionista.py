@@ -403,7 +403,7 @@ class TestMapas(Base):
         self.assertIn("calificacion", spec["auditoria"])
 
     def test_json_roto_se_repite_una_vez(self):
-        roto = Respuesta('Aquí va: {"pregunta": "x", "hechos": [{"id": "h1", "dato": "a" ')
+        roto = Respuesta('Aquí va: {"pregunta": "x", "hechos": [{"id": "h1", "dato": "a" ', stop="max_tokens")
         ia = self.usar(IAFalsa(investigacion=[roto, r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA)

@@ -357,6 +357,8 @@ def _pedir(cliente, pres, sistema, contenido, max_tokens, paso, buscar=False, bu
     pres.gastar(paso, reparacion)
     r = _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas)
     datos = _json_de(_texto_de(r))
+    if getattr(r, "stop_reason", None) == "max_tokens":  # cortada por tope: lo que repare json_repair viene incompleto
+        datos = None
     if datos is None and pres.puede_reparar():
         print(f"{paso}: la respuesta no trajo JSON útil (motivo {getattr(r, 'stop_reason', None)}), reintento")
         pres.gastar(paso + " (JSON roto)", True)

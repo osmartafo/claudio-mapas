@@ -17,3 +17,6 @@ hechos.json
 assets/tres/modelos/
 datos_locales/
 ejemplos/guitarra/spec_cat.json
+
+# diorama: videos y cuadros de prueba
+pruebas/diorama/salida/

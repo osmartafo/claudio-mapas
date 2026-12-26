@@ -187,8 +187,10 @@ class AmorLetra:
         for p in palabras:  # ritmo de lectura, con respiro al final de cada frase
             tt.append((t, t + 0.3))
             t += 0.42 if re.search(r"[.!?…]$", p) else 0.24
-        items, caja = self._bloque(texto, 112, MARFIL, W / 2, "centro", self.y_fin + 220, tt, peso="Bold")
-        self.cierre = {"items": items, "caja": caja, "t0": self.T_FIN, "t1": t, "quien": "narrador", "lado": "centro"}
+        items, caja = self._bloque(texto, 124, MARFIL, W / 2, "centro", self.y_fin + 220, tt, peso="Bold")
+        # la cámara sale al terminar la voz, pero lo anterior se apaga hasta que entra la primera palabra de la reflexión
+        self.cierre = {"items": items, "caja": caja, "t0": tt[0][0] if tt else self.T_FIN, "t1": t, "quien": "narrador",
+                       "lado": "centro", "salida": self.T_FIN}
         self.duracion = round(t + 3.8, 3)
 
     # ---------------- cámara ----------------
@@ -203,7 +205,7 @@ class AmorLetra:
             z = 1.0 if alto < H * 0.45 else max(0.7, H * 0.45 / alto)
             if b is not self.cierre and len(b["items"]) <= 2:
                 z *= 1.08   # los silencios cortos se ven de más cerca
-            salida = max(0.0, b["t0"] - ANTICIPO - (0.0 if i else b["t0"]))
+            salida = b.get("salida", max(0.0, b["t0"] - ANTICIPO - (0.0 if i else b["t0"])))
             objs.append((salida, cx, (y0 + y1) / 2, z))
         return objs or [(0.0, W / 2, H / 2, 1.0)]
 
@@ -380,7 +382,7 @@ class AmorLetra:
                 ultimo = b["t0"]
             antes = b["quien"]
         if self.cierre:
-            ev.append((self.cierre["t0"] + 0.2, "whoosh"))
+            ev.append((self.cierre["salida"] + 0.2, "whoosh"))
         return ev
 
     def render(self, salida, voz_mp3=None, musica_wav=None, progreso=None, sfx_wav=None):

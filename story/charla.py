@@ -99,5 +99,11 @@ def transcribir(audio_bytes):
                       headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
                       data={"model_id": "scribe_v1", "language_code": "spa"},
                       files={"file": ("nota.ogg", audio_bytes, "audio/ogg")}, timeout=120)
-    r.raise_for_status()
+    if not r.ok:
+        try:
+            d = r.json().get("detail")
+            d = d.get("message") or d.get("status") if isinstance(d, dict) else d
+        except (ValueError, AttributeError):
+            d = ""
+        raise RuntimeError(f"Notas de voz: ElevenLabs dijo {r.status_code}: {str(d or r.reason)[:300]}")
     return r.json().get("text", "").strip()

@@ -696,7 +696,7 @@ async def ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "🎙️ <b>Notas de voz.</b> Te escucho igual que por texto\n"
         "🧩🗺️👻💘 <b>Tipo de video.</b> Toca el tipo en el menú, elige una idea o escribe la tuya\n"
         "👻 <b>Terror.</b> Leyenda urbana con lugar y hora, celular, voces distintas y encuesta final\n"
-        + ("" if generos.apagado("amor") else "💘 <b>Amor.</b> La voz de alguien que ya terminó, las cosas que quedaron y una reflexión al final\n") +
+        + ("" if generos.apagado("amor") else "💘 <b>Amor.</b> La pareja animada, antes y después de terminar, y una reflexión al final\n") +
         "📝 <b>/esqueleto</b> tema arma la escaleta, <b>/auditar</b> revisa un guion tuyo\n"
         "💡 <b>Ideas.</b> Toca una y empiezo el video\n"
         "📐 <b>Formato.</b> Vertical para Shorts y Reels, horizontal para YouTube normal\n"
@@ -871,7 +871,7 @@ async def menu_tipo(update: Update, ctx: ContextTypes.DEFAULT_TYPE, modo: str):
         "curiosidades": "Objetos 3D reales con luz de cine y letras grandes arriba.",
         "mapas": "Mapas en relieve, zonas que se iluminan y narrador.",
         "terror": "Leyenda urbana en primera persona, lugar y hora reales, pantallas de celular y encuesta final.",
-        "amor": "Alguien que ya terminó cuenta lo que quedó: frases cortas, lugares reales sin personas y una reflexión al final.",
+        "amor": "Alguien que ya terminó cuenta lo que quedó: la pareja animada en los lugares donde pasó, y una reflexión al final.",
     }[modo]
     await update.effective_message.reply_text(
         f"<b>{NOMBRE_TIPO[modo]}</b>\n<i>{detalle}</i>\n\nToca una idea o <b>escríbeme la tuya</b> y lo hago de este tipo.",

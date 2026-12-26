@@ -13,7 +13,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CARPETA_JS = f"{RAIZ}/assets"
 _servidor = {}
-CUADRO_MS = 20000  # un cuadro que tarda más que esto es un WebGL trabado: la escena cae a tarjeta
+CUADRO_MS = 90000  # un cuadro que tarda más que esto es un WebGL trabado. El primero de cada escena es lento: ahí se preparan los materiales
+CALLADO = 240      # segundos sin un solo cuadro nuevo para darlas por trabadas. Mientras avancen, se les espera
 
 
 def _url(pagina="tres/escena.html"):
@@ -74,7 +75,7 @@ def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
     pag = nav.new_page(viewport={"width": ancho, "height": alto})
     try:
         pag.set_default_timeout(60000)
-        pag.goto(_url())
+        pag.goto(_url("tres/mundo.html" if modelo.get("mundo") else "tres/escena.html"))
         pag.wait_for_function("window.listo === true", timeout=30000)
 
         def preparar():
@@ -99,7 +100,7 @@ def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
                 if not k or _ == 3:  # tres correcciones como mucho
                     break
                 modelo = dict(modelo, exposicion=round((modelo.get("exposicion") or (0.9 if not modelo.get("ambiente") else 0.85)) * k, 3))
-                pag.goto(_url())
+                pag.goto(_url("tres/mundo.html" if modelo.get("mundo") else "tres/escena.html"))
                 pag.wait_for_function("window.listo === true", timeout=30000)
                 preparar()
         for i in range(n):
@@ -156,17 +157,22 @@ def _trabajador(lote, ancho, alto, fps):
     return render_escenas(lote, ancho, alto, fps)
 
 
-def _esperar(futuros, limite, cada=2.0, al_tick=None):
-    """Espera a que terminen los futuros, con un tiempo límite total. True si terminaron todos a tiempo."""
-    fin = time.monotonic() + limite
+def _esperar(futuros, limite, callado, contar, cada=2.0):
+    """Espera a que terminen. Regresa None si terminaron, o por qué se dejó de esperar: porque ya no sale ningún cuadro nuevo
+    (callado) o porque se acabó el tiempo total (limite). Ir lento no es motivo para cortar."""
+    inicio = visto = time.monotonic()
+    ultimo = contar()
     while True:
-        _, pend = wait(futuros, timeout=max(0.0, min(cada, fin - time.monotonic())))
-        if al_tick:
-            al_tick()
+        _, pend = wait(futuros, timeout=cada)
         if not pend:
-            return True
-        if time.monotonic() >= fin:
-            return False
+            return None
+        ahora, van = time.monotonic(), contar()
+        if van != ultimo:
+            ultimo, visto = van, ahora
+        if ahora - visto > callado:
+            return f"llevan {callado:.0f} s sin avanzar"
+        if ahora - inicio > limite:
+            return f"tardaron más de {limite:.0f} s"
 
 
 def _matar(ex):
@@ -180,31 +186,28 @@ def _matar(ex):
 
 
 def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
-    """Reparte las escenas entre varios navegadores para tardar menos. Se dibuja a 720x1280 y el motor lo escala.
-    Con tiempo límite total (STORY_3D_LIMITE segundos; por omisión 3 min más 3 s por cuadro del navegador más cargado):
-    si vence, se matan los navegadores y se lanza TimeoutError, así la cola no se queda tomada.
-    Regresa las carpetas de las escenas que fallaron; las demás quedan completas."""
+    """Reparte las escenas entre varios navegadores: cada uno toma la siguiente en cuanto se desocupa. Se dibuja chico y el motor lo escala.
+    Solo se corta si dejan de salir cuadros (STORY_3D_CALLADO) o si pasa el tope total (STORY_3D_LIMITE, una hora): entonces se matan los
+    navegadores y se lanza TimeoutError, así la cola no se queda tomada. Regresa las carpetas que fallaron; las demás quedan completas."""
     import multiprocessing as mp
     n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
-    lotes = [[] for _ in range(n)]
-    for tr in sorted(trabajos, key=lambda x: -x[1]):
-        min(lotes, key=lambda l: sum(x[1] for x in l)).append(tr)
     total = sum(cuadros_de(seg, fps) for _, seg, _ in trabajos) or 1
-    pesado = max(sum(x[1] for x in l) for l in lotes) * fps
-    limite = float(os.environ.get("STORY_3D_LIMITE") or 0) or 180 + 3.0 * pesado
+    limite, callado = float(os.environ.get("STORY_3D_LIMITE") or 3600), float(os.environ.get("STORY_3D_CALLADO") or CALLADO)
 
-    def avance():
+    def contar():
+        listos = sum(len(os.listdir(c)) for _, _, c in trabajos if os.path.isdir(c))
         if aviso:
-            listos = sum(len(os.listdir(c)) for _, _, c in trabajos if os.path.isdir(c))
             aviso(min(1.0, listos / total))
+        return listos
 
     ex, colgado = ProcessPoolExecutor(n, mp_context=mp.get_context("spawn")), False
     try:
-        futuros = [ex.submit(_trabajador, l, ancho, alto, fps) for l in lotes if l]
-        if not _esperar(futuros, limite, al_tick=avance):
+        futuros = [ex.submit(_trabajador, [t], ancho, alto, fps) for t in sorted(trabajos, key=lambda x: -x[1])]
+        por = _esperar(futuros, limite, callado, contar)
+        if por:
             colgado = True
             _matar(ex)
-            raise TimeoutError(f"Las escenas 3D tardaron más de {limite:.0f} s")
+            raise TimeoutError(f"Las escenas 3D {por}")
         return [c for f in futuros for c in f.result() or []]
     finally:
         ex.shutdown(wait=not colgado, cancel_futures=True)

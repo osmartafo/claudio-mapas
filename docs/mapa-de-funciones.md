@@ -97,7 +97,9 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
 - `cerebros.py`: los dos auditores de contenido (criterio de Zepfilms y de Rexan). `preparar` propone cuatro historias, las califica y escoge una;
   `auditar` lee solo el texto y exige la frase exacta que prueba cada cosa (se comprueba en código). Si la IA falla, el video sigue.
 - `humano.py`: ¿suena a persona o a IA? `huellas` mide en código (sin llamadas) fórmulas, frases en espejo, ritmo parejo y arranques repetidos; `VOZ` va en el pedido de los guionistas.
-- `amor.py`: cortos de amor. `LUGARES` (sets y tomas), `elegir` (turna parejas y formas), `revisar` (reglas en código), `escribir`, `armar`.
+- `mundos.py`: el menú de lugares vivos y acciones de la pareja, y cómo se ve cada quien. Se dibuja en `assets/tres/mundo.html` y
+  `assets/tres/mundo/` (`lugares.js`, `gente.js`, `cuerpo.js`, `acciones.js`, `base.js`).
+- `amor.py`: cortos de amor. `LUGARES` (detalles de objetos, para Blender), `elegir` (turna parejas y formas), `revisar` (reglas en código), `escribir`, `armar`.
   Modelos fijos en `assets/amor/modelos.json`, los baja `catalogo.obtener_fijo`.
 - `generos.py`: `APAGADOS` (`STORY_APAGADOS`, por defecto ninguno), `apagado`, `aviso`.
 - `estilos.py`: `CEREBROS` (narradores), `VOCES` (+`STORY_VOCES`), `PALETAS`, `GRAFICOS`, `elegir` (no repite lo
@@ -119,10 +121,10 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
   celular, subtítulos por género, tarjeta final. `_resolver_broll` está vacío.
 - `salud.py`: autodiagnóstico, reparaciones y pasos para el dueño (`/salud`). `gasto.py`: cuenta aproximada del mes.
 - `actos.py`: lo que saben hacer los objetos (caer, mecerse, vibrar, hundirse, humear). La página que los mueve es `assets/tres/vida.js`.
-- `taller.py`: fila de escenas para la Mac del dueño. La Mac las dibuja en Blender (`mac/taller_mac.py`, `mac/escena_blender.py`);
-  si no está conectada o falla, el video completo se dibuja en Railway.
+- `taller.py`: fila de trabajo para la Mac del dueño (`mac/taller_mac.py`): dibuja en Blender los detalles de objetos
+  (`mac/escena_blender.py`) y escribe los guiones de los cortos con su sesión de Claude. Si no está o falla, lo hace Railway.
 - `tres.py`: servidor local de `assets/tres`, `render_escenas` (Playwright + Chromium, un JPEG por cuadro),
-  `render_paralelo` (ProcessPoolExecutor con `spawn`).
+  `render_paralelo` (ProcessPoolExecutor con `spawn`). Solo se corta si pasan 240 s sin un cuadro nuevo o al llegar a una hora.
 - `catalogo.py`: índice de Objaverse (HuggingFace) en `/data/objaverse` o `datos_locales/objaverse`;
   `preparar_en_segundo_plano`, `categorias_para`, `precargar`, `obtener`.
 - `looks.py` (`LOOKS`, `preparar`, `fondo_extra`, `marco`, `acabado`, `duotono`), `identidad.py` (barras, marca de

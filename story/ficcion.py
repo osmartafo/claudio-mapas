@@ -1,6 +1,6 @@
 """Cortometrajes animados de amor y de terror.
 
-Los de amor no llevan personajes: son lugares y objetos reales (story/amor.py). Lo de personajes es para terror.
+Los de amor son lugares vivos con una pareja que actúa (story/mundos.py). Lo de personajes de aquí abajo es para terror.
 
 Toma lo que escribe el guionista (personajes, líneas de diálogo, sets y escenas) y lo convierte en un corto vertical:
 personajes 3D de líneas facetadas con una luz en el pecho, cuartos y patios de noche, letreros de lugar y hora,
@@ -104,6 +104,8 @@ class Corto(Short):
                 for k in ("animar", "etiquetas", "flechas", "lente", "desenfoque", "exposicion", "foco"):
                     if k in e:
                         m[k] = e[k]
+                if m.get("mundo"):  # lugares vivos con gente: su cámara y su luz van en la página
+                    m.update(e.get("mundo") or {})
                 e["modelo"], e["tipo"] = m, "3d"
             elif e.get("pantalla"):
                 e["tipo"] = "pantalla"
@@ -182,7 +184,10 @@ class Corto(Short):
                 a = dict(e, _t1=mitad)
                 b = copy.deepcopy(e)
                 b["_t0"] = mitad
-                if e.get("otra_toma"):  # los lugares de amor traen sus propios encuadres, ya probados
+                if b["modelo"].get("mundo"):  # la acción sigue donde iba, vista desde otro lado
+                    a["modelo"] = dict(e["modelo"], _tramo=[0, 0.5])
+                    b["modelo"].update(e.get("otra_toma") or {}, _tramo=[0.5, 1])
+                elif e.get("otra_toma"):  # los lugares de amor traen sus propios encuadres, ya probados
                     ot = e["otra_toma"]
                     b["modelo"].update(camara=ot["toma"], lente=ot["lente"], desenfoque=ot["desenfoque"])
                 elif b["modelo"].get("plano"):
@@ -206,13 +211,15 @@ class Corto(Short):
             m = e.get("modelo")
             if not isinstance(m, dict):
                 continue
-            ids = {o.get("id") for o in m.get("objetos") or [] if o.get("forma") == "personaje"}
+            ids = {"yo", "ex"} if m.get("mundo") else {o.get("id") for o in m.get("objetos") or [] if o.get("forma") == "personaje"}
             dur = e["_t1"] - e["_t0"] + 0.15
             habla = {}
             for w in self.voz.palabras:
                 q = w.get("quien")
                 if q in ids and e["_t0"] <= w["t0"] < e["_t1"]:
                     habla.setdefault(q, []).append([round((w["t0"] - e["_t0"]) / dur, 4), round((w["t1"] - e["_t0"]) / dur, 4)])
+            if m.get("mundo"):  # mueve la boca quien está contando en ese momento
+                habla = max(habla, key=lambda q: len(habla[q])) if habla else "yo"
             m["habla"] = habla
             m["_dur"] = round(dur, 3)
 

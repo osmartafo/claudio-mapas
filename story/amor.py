@@ -1,13 +1,13 @@
-"""Historias de amor que duelen: la voz de alguien que ya terminó, sobre los lugares y las cosas que quedaron.
+"""Historias de amor que duelen: la voz de alguien que ya terminó, y la pareja que se ve antes y ahora.
 
-No hay muñecos. Lo que se ve son lugares armados con modelos 3D reales, elegidos uno por uno (assets/amor/modelos.json):
-la cama, las dos tazas, la puerta, la banca. Cada lugar existe en dos momentos:
-  antes  luz cálida de lámpara, y están las dos cosas (dos tazas, dos almohadas, dos cepillos)
-  ahora  luz fría de luna, la lámpara apagada, y falta una
-La IA escribe la historia y elige lugar, momento y qué pasa en cada toma de una lista cerrada; la cámara, la luz, el peso de
-las cosas y dónde va cada una están aquí, probados a ojo. Así ninguna historia puede salir con formas raras.
+Lo que se ve son lugares vivos con dos personas que actúan (story/mundos.py): en "antes" hay luz tibia y están los dos; en "ahora" hace
+frío y queda uno. La IA escribe la historia y escoge lugar, momento y acción de una lista cerrada.
+Si la Mac está conectada, además puede meter hasta dos detalles de objetos reales (LUGARES, abajo) que dibuja Blender: la taza que se
+enfría, el anillo que cae, la puerta que se cierra.
 """
 import copy, json, os, re, unicodedata
+
+from . import mundos
 
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -268,10 +268,6 @@ LUGARES["cama"]["tomas"]["lampara"] = _t([0.55, 1.35, 1.25], [0.5, 1.28, 0.95], 
 LUGARES["cama"]["tomas"]["celular"] = _t([0.3, 0.86, -0.4], [0.27, 0.81, -0.46], [0.15, 0.56, -0.73], lente=34, foco=0.005)
 
 
-# tomas que en "antes" no enseñan nada: ahí todavía no hay llaves en el piso, ni maleta, ni un celular que suene
-SOLO_AHORA = {("puerta", "llaves"), ("puerta", "maleta"), ("cama", "celular")}
-
-
 def _limpio(o):
     return {k: v for k, v in o.items() if k != "solo"}
 
@@ -374,13 +370,18 @@ def elegir(tema):
 
 
 # ---------------------------------------------------------------- guion
-def _menu_lugares():
-    salida = []
-    for k, v in LUGARES.items():
-        salida.append(f'"{k}": {v["que_hay"]}\n  Tomas quietas: {", ".join(t + (" (solo ahora)" if (k, t) in SOLO_AHORA else "") for t in v["tomas"])}')
-        for n, x in ACCIONES[k].items():
-            salida.append(f'  * {n}{"" if len(x["momentos"]) == 2 else " (solo " + x["momentos"][0] + ")"}: {x["que"]}')
-    return "\n".join(salida)
+_JUNTOS = {"platican", "recargados", "abrazo", "caminan", "bailan", "discuten", "distantes", "confiesa", "se_va", "recuerda"}
+DETALLES = 2  # tomas de puros objetos en un video, y solo si hay una Mac que las dibuje en Blender
+
+
+def _menu_lugares(detalles=False):
+    salida = mundos.menu()
+    if detalles:
+        salida += f'\nDETALLES de objetos reales, para {DETALLES} líneas como mucho, nunca la primera ni la última (van en "lugar" y "accion"):'
+        for k, acc in ACCIONES.items():
+            salida += f'\n"{k}": ' + "; ".join(f'{n}{"" if len(x["momentos"]) == 2 else " (solo " + x["momentos"][0] + ")"}: {x["que"]}'
+                                               for n, x in acc.items() if n != "llega_mensaje")
+    return salida
 
 
 # lo que delata un texto escrito por máquina o copiado de una imagen de internet
@@ -389,7 +390,7 @@ PROHIBIDAS = ("alma", "infinito", "destino", "eternidad", "eterno", "eterna", "m
               "a veces el amor", "el silencio", "el eco", "aprendi que", "entendi que", "me di cuenta de que", "hay personas que", "hay amores que")
 
 SISTEMA = """AMOR STORY. Escribes cortos de 55 a 70 segundos para un canal mexicano. Alguien que ya terminó con su pareja confiesa UNA cosa
-que hizo. No salen personas: se oye la voz y se ven las cosas de la casa moviéndose.
+que hizo. Se oye su voz y se ve a los dos, animados, en los lugares donde pasó.
 
 QUÉ SE CUENTA
 Una confesión. Alguien QUERÍA algo, hizo algo que NO DEBÍA por conseguirlo o por no perderlo, y le costó algo que ya no se recupera.
@@ -419,11 +420,11 @@ EL CIERRE ESCRITO ("reflexion", sale en pantalla, no se lee)
 Una o dos frases, de 6 a 18 palabras. Pone en palabras lo que se va a discutir, sin consejo ni consuelo.
 
 LO QUE SE VE
-Cada línea lleva "lugar", "momento" ("antes" cálido, "ahora" frío) y "accion" O "toma". Las acciones son cosas que se mueven solas, como si la
-persona estuviera y no la viéramos: úsalas cuando la imagen cuenta algo que la frase calla. Al menos una de cada tres líneas lleva acción,
-la primera y la última siempre, y ninguna se repite más de dos veces. La historia tiene que poder pasar en estos lugares:
+Cada línea lleva "lugar", "momento" ("antes" tibio, cuando estaban juntos; "ahora" frío, después) y "accion". La acción la hacen las dos personas
+y cuenta lo que la frase calla: si dice que todo estaba bien, se ven sin hablarse. Todas las líneas llevan acción, ninguna se repite más de
+dos veces y nunca dos seguidas iguales. La historia tiene que poder contarse en estos lugares:
 {lugares}
-De 3 a 5 lugares. Cuenta en "antes" lo que pasó cuando estaban juntos y en "ahora" lo demás. La última es "ahora".
+De 3 a 4 lugares, y quédate de 2 a 4 líneas en cada uno. Abre con las dos personas haciendo algo, no con el lugar vacío. La última es "ahora".
 
 EJEMPLO DE NIVEL (no lo copies ni uses su idea)
 Le dijo a su novio que su mamá seguía enferma para que no aceptara un trabajo lejos. La señora se había curado en marzo. Él vendió su coche para
@@ -433,7 +434,7 @@ LARGO: de 11 a 18 líneas, de 115 a 165 palabras. Números con letra. Sin acotac
 
 Responde SOLO con JSON
 {{"titulo": "máx 55 caracteres, la confesión", "descripcion": "1 o 2 frases y 3 hashtags", "objeto": "la cosa de la que se habla al principio y vuelve al final (celular, anillo, dinero)",
- "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "momento": "ahora", "accion": "", "toma": "", "mensaje": "", "de": ""}}], "reflexion": ""}}"""
+ "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "momento": "ahora", "accion": "", "mensaje": "", "de": ""}}], "reflexion": ""}}"""
 
 LECTOR = """Ahora eres otra persona: alguien que va deslizando videos, cansado, y oye este corto una sola vez. Contesta con honestidad y corrige.
 1. ¿Quien habla confiesa algo que de verdad da pena admitir? Si queda como bueno o como víctima, cambia los hechos, no las palabras.
@@ -453,36 +454,36 @@ def _palabras(texto):
     return re.findall(r"[\wáéíóúüñ]+", str(texto).lower())
 
 
+def _otra_accion(lugar, momento, veces, previa):
+    """Una acción que sí se puede ver ahí: la menos usada, sin repetir la anterior. El lugar vacío y el celular solo si se piden."""
+    libres = [a for a in mundos.acciones_de(lugar, momento) if a not in ("llega_mensaje", "lugar", previa)]
+    return min(libres, key=lambda a: veces.get(a, 0))
+
+
 def normalizar(datos):
-    """Líneas limpias: solo "yo" y "ex", y siempre un lugar, un momento y una toma o acción que existen."""
-    salida, lugar, veces = [], next(iter(LUGARES)), {}
+    """Líneas limpias: solo "yo" y "ex", y siempre un lugar, un momento y una acción que existen."""
+    salida, lugar, veces, detalles, previa = [], next(iter(mundos.LUGARES)), {}, 0, None
     lineas = [x for x in datos.get("lineas") or [] if isinstance(x, dict)]
-    for x in lineas:
-        texto = re.sub(r"\[[^\]]*\]", "", str(x.get("texto") or "")).strip().strip('"')
-        if not texto:
+    lineas = [(x, t) for x in lineas if (t := re.sub(r"\[[^\]]*\]", "", str(x.get("texto") or "")).strip().strip('"'))]
+    for i, (x, texto) in enumerate(lineas):
+        ultima = i == len(lineas) - 1
+        momento = "antes" if x.get("momento") == "antes" and not ultima else "ahora"  # el final siempre es hoy
+        accion, mensaje = x.get("accion"), " ".join(str(x.get("mensaje") or "").split())[:48]
+        l = {"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "momento": momento}
+        pide = x.get("lugar")
+        if pide in LUGARES and accion in acciones_de(pide, momento) and accion != "llega_mensaje" and 0 < i and not ultima and detalles < DETALLES:
+            detalles, previa = detalles + 1, None
+            salida.append(dict(l, lugar=pide, accion=accion))
             continue
-        momento = "antes" if x.get("momento") == "antes" else "ahora"
-        lugar = x.get("lugar") if x.get("lugar") in LUGARES else lugar
-        tomas = tomas_de(lugar, momento)
-        l = {"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "lugar": lugar,
-             "toma": x.get("toma") if x.get("toma") in tomas else tomas[0], "momento": momento}
-        mensaje, accion = " ".join(str(x.get("mensaje") or "").split())[:48], x.get("accion")
-        if accion in acciones_de(lugar, momento) and veces.get((lugar, accion), 0) < 2 and (accion != "llega_mensaje" or mensaje):
-            veces[(lugar, accion)] = veces.get((lugar, accion), 0) + 1
-            l["accion"] = accion
-            if accion == "llega_mensaje":
-                l.update(mensaje=mensaje, de=" ".join(str(x.get("de") or "").split())[:18])
+        lugar = pide if pide in mundos.LUGARES else lugar
+        if accion not in mundos.acciones_de(lugar, momento) or accion == previa or veces.get(accion, 0) >= mundos.VECES or accion == "llega_mensaje" and not mensaje:
+            accion = _otra_accion(lugar, momento, veces, previa)
+        veces[accion], previa = veces.get(accion, 0) + 1, accion
+        l.update(lugar=lugar, accion=accion)
+        if accion == "llega_mensaje":
+            l.update(mensaje=mensaje, de=" ".join(str(x.get("de") or "").split())[:18])
         salida.append(l)
-    if salida and salida[-1]["momento"] != "ahora":  # el final siempre es hoy
-        ult = salida[-1]
-        ult["momento"] = "ahora"
-        if ult.get("accion") not in acciones_de(ult["lugar"], "ahora"):
-            ult.pop("accion", None)
     return salida
-
-
-def tomas_de(lugar, momento):
-    return [t for t in LUGARES[lugar]["tomas"] if momento == "ahora" or (lugar, t) not in SOLO_AHORA]
 
 
 ENLACES = r"\b(pero|porque|por eso|entonces|cuando|hasta que|aunque|como si|resulta que|asi que|para que|si|mientras|ya que|que)\b"
@@ -520,8 +521,9 @@ def revisar(lineas, reflexion, objeto, pareja, forma):
     mitad = max(1, len(lineas) // 2)
     if len(raiz) > 2 and not (raiz in _plano(" ".join(l["texto"] for l in lineas[:mitad])) and raiz in _plano(" ".join(l["texto"] for l in lineas[mitad:]))):
         malo.append(f'La pista ("{objeto}") debe decirse en la primera mitad y volver en la segunda.')
-    if sum(bool(l.get("accion")) for l in lineas) < len(lineas) / 4:
-        malo.append('Casi nada se mueve en pantalla: pon "accion" en al menos una de cada tres líneas.')
+    juntos = sum(l["accion"] in _JUNTOS for l in lineas)
+    if juntos < len(lineas) / 3:
+        malo.append("Casi no se ve a la pareja: pon a los dos haciendo algo en al menos una de cada tres líneas.")
     from . import humano
     malo += humano.huellas("\n".join(l["texto"] for l in lineas), reflexion)
     voces = {l["quien"] for l in lineas}
@@ -538,43 +540,44 @@ def revisar(lineas, reflexion, objeto, pareja, forma):
 
 # ---------------------------------------------------------------- escenas
 def _set(l):
-    """Nombre del set de una línea: el lugar, el momento y, si su acción pide otra luz, la acción."""
-    v = ACCIONES[l["lugar"]].get(l.get("accion")) or {}
+    """Nombre del set de una línea: el lugar, el momento y, si es un detalle cuya acción pide otra luz, la acción."""
+    v = ACCIONES.get(l["lugar"], {}).get(l.get("accion")) or {}
     return f'{l["lugar"]}_{l["momento"]}' + (f'_{l["accion"]}' if v.get("lampara") or v.get("luna") else "")
 
 
-def sets_de(lineas):
+def sets_de(lineas, gente):
     salida = {}
     for l in lineas:
-        v = ACCIONES[l["lugar"]].get(l.get("accion")) or {}
-        salida[_set(l)] = escenario(l["lugar"], l["momento"], bool(v.get("lampara")), v.get("luna", 95.0))
+        if l["lugar"] in mundos.LUGARES:
+            salida[_set(l)] = {"mundo": l["lugar"], "momento": l["momento"], "gente": mundos.vestir(gente, l["momento"]), "objetos": [], "_reexpuesta": True}
+        else:
+            v = ACCIONES[l["lugar"]][l["accion"]]
+            salida[_set(l)] = escenario(l["lugar"], l["momento"], bool(v.get("lampara")), v.get("luna", 95.0))
     return salida
 
 
 def escenas(lineas):
-    """Una escena por línea; si dos seguidas piden la misma toma, se cambia el encuadre para que nada se sienta detenido."""
-    salida, previa, usadas = [], None, {}
+    """Una escena por línea. El encuadre cambia siempre de una toma a la siguiente, y se alterna el lado de la cámara."""
+    salida, previo, usados = [], None, {}
     for i, l in enumerate(lineas):
-        v = ACCIONES[l["lugar"]].get(l.get("accion"))
-        opciones = tomas_de(l["lugar"], l["momento"])
-        toma = v["toma"] if v else l["toma"]
-        if not v and ((l["lugar"], toma) == previa or usadas.get((l["lugar"], l["momento"], toma), -9) > len(salida) - 3):
-            # la toma de ese lugar que lleve más tiempo sin verse
-            toma = min((o for o in opciones if (l["lugar"], o) != previa), key=lambda o: usadas.get((l["lugar"], l["momento"], o), -9))
-        repite = (l["lugar"], toma) == previa  # la acción manda la toma: si es la misma de antes, se ve más de cerca
-        previa = (l["lugar"], toma)
-        usadas[(l["lugar"], l["momento"], toma)] = len(salida)
-        t = LUGARES[l["lugar"]]["tomas"][toma]
-        e = {"linea": i + 1, "set": _set(l), "toma": t["toma"], "lente": t["lente"], "desenfoque": t["desenfoque"]}
-        if repite:
-            cerca = lambda k: [round(p + (m - p) * 0.24, 3) for p, m in zip(k["pos"], k["mira"])]
-            e["toma"] = [dict(k, pos=cerca(k)) for k in t["toma"]]
-        if v:
-            e["actos"], extra = actuar(l["lugar"], l["momento"], l["accion"], l.get("mensaje", ""), l.get("de", ""))
+        e = {"linea": i + 1, "set": _set(l)}
+        if l["lugar"] in mundos.LUGARES:
+            tomas = mundos.ACCIONES[l["accion"]][2]
+            toma = min((t for t in tomas if t != previo or len(tomas) == 1), key=lambda t: usados.get((l["accion"], t), 0) * 2 + usados.get((l["lugar"], t), 0))
+            for k in ((l["accion"], toma), (l["lugar"], toma)):
+                usados[k] = usados.get(k, 0) + 1
+            previo = toma
+            e["mundo"] = {"accion": l["accion"], "toma": toma, "espejo": i % 2 == 1}
+            if l["accion"] == "llega_mensaje":
+                e["mundo"].update(mensaje=l["mensaje"], de=l["de"])
+            if len(tomas) > 1:
+                e["otra_toma"] = {"toma": tomas[(tomas.index(toma) + 1) % len(tomas)], "espejo": i % 2 == 0}
+        else:
+            t, previo = LUGARES[l["lugar"]]["tomas"][ACCIONES[l["lugar"]][l["accion"]]["toma"]], None
+            e.update(toma=t["toma"], lente=t["lente"], desenfoque=t["desenfoque"])
+            e["actos"], extra = actuar(l["lugar"], l["momento"], l["accion"])
             if extra:
                 e["extra"] = extra
-        else:
-            e["otra_toma"] = LUGARES[l["lugar"]]["tomas"][opciones[(opciones.index(toma) + 1) % len(opciones)]]
         salida.append(e)
     return salida
 
@@ -588,7 +591,8 @@ def armar(datos, pareja, forma, tema=""):
     for i, l in enumerate(lineas):  # aire entre frases, y un silencio más largo antes de la que rompe
         l["emocion"] = True
         l["pausa"] = 1.0 if i == len(lineas) - 2 else 0.6 if l["texto"].endswith("?") else 0.32
-    sets = sets_de(lineas)
+    gente = mundos.pareja(pareja, datos.get("titulo") or tema)
+    sets = sets_de(lineas, gente)
     personajes = [{"id": "yo", "nombre": "Yo", "voz": yo}]
     if any(l["quien"] == "ex" for l in lineas):
         personajes.append({"id": "ex", "nombre": "Ex", "voz": ex})
@@ -602,9 +606,9 @@ def armar(datos, pareja, forma, tema=""):
 def escribir(tema, cliente, llamar, aviso=lambda *a: None):
     """Los dos cerebros escogen qué contar, se escribe, lo auditan sin saber nada y se corrige una vez con lo que dijeron ellos y
     la revisión en código (cuatro llamadas). Hay una quinta solo si aún queda algo grave."""
-    from . import cerebros, humano
+    from . import cerebros, humano, taller
     pareja, forma = elegir(tema)
-    sistema = SISTEMA.format(lugares=_menu_lugares())
+    sistema = SISTEMA.format(lugares=_menu_lugares(taller.conectada()))
     pedido = f"IDEA: {tema}\nPAREJA: {PAREJAS[pareja][3]}\nFORMA: {FORMAS[forma]}"
     if forma == "dos_lados":
         pedido += ' Cuando habla "ex" se refiere a "yo" con el género que le toca.'

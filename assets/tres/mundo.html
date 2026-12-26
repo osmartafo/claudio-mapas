@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="importmap">{"imports": {"three": "./three.module.min.js", "three/addons/": "./addons/"}}</script>
+<script type="module">
+// Lugares vivos con gente (story/amor.py). window.preparar(def, ancho, alto) arma la toma; window.cuadro(u) la dibuja en u (0..1) y regresa un JPEG.
+// def = { mundo, momento, accion, toma, gente: {yo, ex}, mensaje, de, hora, _dur, _t0 }
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { LUGARES } from './mundo/lugares.js';
+import { ACCIONES } from './mundo/acciones.js';
+import { crearPersona } from './mundo/gente.js';
+import { lienzo, malla, mat, lim, suave, entre, azar } from './mundo/base.js';
+
+const PI = Math.PI;
+let def, rend, esc, cam, comp, fin, L, gente = {}, sol, luzCel, tel;
+const Grado = { uniforms: { tDiffuse: { value: null }, t: { value: 0 }, f: { value: 0 }, px: { value: new THREE.Vector2() }, T: { value: new THREE.Vector3(1, 1, 1) }, S: { value: new THREE.Vector3() } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `varying vec2 v; uniform sampler2D tDiffuse; uniform float t, f; uniform vec3 T, S; uniform vec2 px; float lu(vec3 c){ return dot(c, vec3(.3,.59,.11)); } vec3 liso(vec2 p){ vec3 m = texture2D(tDiffuse, p).rgb; if (px.x <= 0.) return m; float a = lu(texture2D(tDiffuse, p + px * vec2(-1.,-1.)).rgb), b = lu(texture2D(tDiffuse, p + px * vec2(1.,-1.)).rgb), c = lu(texture2D(tDiffuse, p + px * vec2(-1.,1.)).rgb), d = lu(texture2D(tDiffuse, p + px).rgb), k = lu(m), mi = min(k, min(min(a,b), min(c,d))), ma = max(k, max(max(a,b), max(c,d))); if (ma - mi < .04) return m; vec2 g = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); g = clamp(g / (min(abs(g.x), abs(g.y)) + max((a+b+c+d) * .03, .008)), -8., 8.) * px; vec3 A = .5 * (texture2D(tDiffuse, p - g / 6.).rgb + texture2D(tDiffuse, p + g / 6.).rgb), B = A * .5 + .25 * (texture2D(tDiffuse, p - g * .5).rgb + texture2D(tDiffuse, p + g * .5).rgb); float q = lu(B); return q < mi || q > ma ? A : B; } float a(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + t * 43.) * 43758.5453); }
+    void main(){ vec3 c = liso(v); float l = dot(c, vec3(.3,.59,.11)); c = mix(vec3(l), c, 1.12) * T + S * (1. - smoothstep(0., .5, l)); float d = distance(v, vec2(.5, .54)); c *= mix(1., smoothstep(.92, .28, d), .62); c += (a(floor(v * vec2(608., 1080.))) - .5) * .035; gl_FragColor = vec4(max(c, 0.), 1.); }` };
+
+function telefono(d) {  // el celular en la mano, de cerca, con su mensaje: entra con vibración y se lee
+  const g = new THREE.Group(), pinta = (x, W, H) => { const q = x.createLinearGradient(0, 0, W * .4, H); q.addColorStop(0, '#1B2A5E'); q.addColorStop(.55, '#5A2F6E'); q.addColorStop(1, '#C0566A'); x.fillStyle = q; x.fillRect(0, 0, W, H); x.textAlign = 'center'; x.fillStyle = '#fff'; x.font = '300 132px -apple-system, "Helvetica Neue", Inter, "DejaVu Sans", Arial, sans-serif'; x.fillText(d.hora || '2:47', W / 2, 250); };
+  const k = new THREE.Mesh(new THREE.PlaneGeometry(.66, 1.40), new THREE.MeshBasicMaterial({ map: lienzo(560, 1188, pinta), color: '#C8C8C8' })); k.position.z = .031; const s = new THREE.Shape(), w = .36, h = .73, r = .09; s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.absarc(w - r, -h + r, r, -PI / 2, 0); s.lineTo(w, h - r); s.absarc(w - r, h - r, r, 0, PI / 2); s.lineTo(-w + r, h); s.absarc(-w + r, h - r, r, PI / 2, PI); s.lineTo(-w, -h + r); s.absarc(-w + r, -h + r, r, PI, PI * 1.5);
+  g.add(malla(new THREE.ExtrudeGeometry(s, { depth: .035, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 4 }).translate(0, 0, -.018), mat('#15161C', { rim: .9 })), k);
+  const nota = lienzo(560, 230, (x, W, H) => { x.fillStyle = 'rgba(245,240,250,.93)'; x.beginPath(); x.roundRect(6, 6, W - 12, H - 12, 40); x.fill(); x.fillStyle = '#2FB866'; x.beginPath(); x.roundRect(32, 38, 66, 66, 18); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(65, 69, 19, 0, 7); x.fill(); x.fillStyle = '#17131F'; x.font = '600 36px -apple-system, "Helvetica Neue", Inter, "DejaVu Sans", Arial, sans-serif'; x.fillText(String(d.de || 'Tú').slice(0, 20), 120, 82); x.font = '400 34px -apple-system, "Helvetica Neue", Inter, "DejaVu Sans", Arial, sans-serif'; let l = '', y = 142; for (const p of String(d.mensaje || '').split(' ')) { if (x.measureText(l + p).width > W - 80) { x.fillText(l, 36, y); l = ''; y += 44; if (y > 200) break; } l += p + ' '; } if (y <= 200) x.fillText(l, 36, y); });
+  const n = new THREE.Mesh(new THREE.PlaneGeometry(.61, .25), new THREE.MeshBasicMaterial({ map: nota, transparent: true, color: '#A8A4AE' })); n.position.set(0, .12, .034); g.add(n);
+  const piel = mat((d.gente?.yo || {}).piel || '#C98F6B', { rim: .5 }), ded = (a, b, r1) => { const c = new THREE.CatmullRomCurve3(a.map(q => new THREE.Vector3(...q))); g.add(malla(new THREE.TubeGeometry(c, 14, r1, 12), piel)); for (const q of [a[0], a[a.length - 1]]) g.add(malla(new THREE.SphereGeometry(r1, 14, 10), piel, ...q)); };
+  for (let i = 0; i < 4; i++) ded([[-.30, -.16 - i * .125, -.10], [-.45, -.14 - i * .125, -.05], [-.42, -.13 - i * .125, .045], [-.335, -.125 - i * .125, .062]], 0, .050 - i * .003); ded([[.42, -.62, -.10], [.47, -.36, .0], [.42, -.20, .06], [.34, -.10, .075]], 0, .060);
+  const pal = malla(new THREE.SphereGeometry(.36, 28, 20), piel, .06, -.50, -.17); pal.scale.set(1.15, 1.0, .36); g.add(pal); const mu = malla(new THREE.CylinderGeometry(.19, .23, 1.3, 24), piel, .20, -1.30, -.2); mu.rotation.z = .16; g.add(mu); const mg = malla(new THREE.CylinderGeometry(.27, .32, .8, 24), mat((d.gente?.yo || {}).arriba || '#555', { rim: .5 }), .33, -1.85, -.2); mg.rotation.z = .16; g.add(mg);
+  g.userData.n = n; return g;
+}
+
+window.preparar = async (d, ancho, alto) => {
+  def = d; const ahora = d.momento !== 'antes'; rend = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true }); rend.setSize(ancho, alto); rend.toneMapping = THREE.ACESFilmicToneMapping; rend.shadowMap.enabled = true; rend.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(rend.domElement);
+  esc = new THREE.Scene(); cam = new THREE.PerspectiveCamera(32, ancho / alto, .08, 400); L = LUGARES[d.mundo](esc, ahora); rend.toneMappingExposure = L.exp;
+  const [c, f, p] = L.sol; sol = new THREE.DirectionalLight(c, f); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024); sol.shadow.bias = -.0008; sol.shadow.normalBias = .02; sol.shadow.radius = 3; const s = sol.shadow.camera; s.left = s.bottom = -5; s.right = s.top = 5; s.near = .5; s.far = 26; sol.userData.d = new THREE.Vector3(...p).normalize().multiplyScalar(11); esc.add(sol, sol.target);
+  const pide = ACCIONES[d.accion] ? ACCIONES[d.accion](0, 4, L) : {}; for (const q of ['yo', 'ex']) if (pide[q]) { const per = crearPersona((d.gente || {})[q] || {}); esc.add(per.raiz); gente[q] = per; if (pide[q].ex.velo !== undefined) per.raiz.traverse(n => { if (n.isMesh) { const m = n.material.clone(); m.onBeforeCompile = n.material.onBeforeCompile; m.customProgramCacheKey = n.material.customProgramCacheKey; m.transparent = true; n.material = m; n.castShadow = false; } }); }
+  // luz de cara: suave, del lado de la cámara, para que se lean los gestos sin matar la noche
+  luzCel = new THREE.PointLight(ahora ? '#BCD0FF' : '#FFD2A8', 0, 5, 1.5); esc.add(luzCel);
+  if (d.toma === 'mensaje') { tel = telefono(d); esc.add(tel); }
+  if (L.reflejo) L.reflejo.luces(L.luces);
+  // sin tarjeta gráfica el alisado por muestras cuesta casi el doble: ahí se alisa al final, en el pase de color
+  const muestras = d.muestras ?? (/swiftshader|llvmpipe|software/i.test(rend.getContext().getParameter((rend.getContext().getExtension('WEBGL_debug_renderer_info') || {}).UNMASKED_RENDERER_WEBGL || 7937)) ? 0 : 4);
+  comp = new EffectComposer(rend, new THREE.WebGLRenderTarget(ancho, alto, { type: THREE.HalfFloatType, samples: muestras })); comp.addPass(new RenderPass(esc, cam)); comp.addPass(new UnrealBloomPass(new THREE.Vector2(ancho / 3, alto / 3), .42, .55, .82)); comp.addPass(new OutputPass()); fin = new ShaderPass(Grado); if (ahora) { fin.uniforms.T.value.set(.95, 1.0, 1.07); fin.uniforms.S.value.set(.0, .006, .022); } else { fin.uniforms.T.value.set(1.05, 1.0, .95); fin.uniforms.S.value.set(.020, .004, .018); } if (!muestras) fin.uniforms.px.value.set(1 / ancho, 1 / alto); comp.addPass(fin);
+};
+
+function camara(q, u, t) {
+  const T = def.toma || 'medio', A = q.centro ? { x: q.centro[0], z: q.centro[1], rot: q.rot } : null, k = suave(u) * .35 + u * .65, ex = q.ex && !(q.ex.ex.velo < .02), y = q.yo;
+  const mano = [.012 * Math.sin(t * .73) + .006 * Math.sin(t * 1.9), .010 * Math.sin(t * .91 + 2)];
+  if (T === 'mensaje') { cam.fov = 30; tel.position.set(0, 0, 0); const b = L.ventana, p = new THREE.Vector3(...b[0]).lerp(new THREE.Vector3(...b[2]), .5); cam.position.copy(p); cam.lookAt(...b[1]); cam.updateMatrixWorld(); const n = t - .7, v = n > 0 && n < .5 ? .012 * Math.sin(n * 70) * (1 - n * 2) : 0; tel.scale.setScalar(.2); tel.position.set(v + .02 * Math.sin(t * .8), -.10 + .015 * Math.sin(t * 1.1) - .05 * (1 - suave(t / .8)), entre(-3.45, -2.95, k)).multiplyScalar(.2).applyMatrix4(cam.matrixWorld); tel.quaternion.copy(cam.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-.12 + .02 * Math.sin(t * .6), .16 - .10 * k, .05))); const e = suave(n / .35); tel.userData.n.scale.setScalar(.6 + .4 * e); tel.userData.n.material.opacity = e; luzCel.position.set(.12, .10, -.30).applyMatrix4(cam.matrixWorld); luzCel.intensity = .16; return; }
+  if (T === 'lugar' || !y) { const b = L.ventana; cam.fov = 36; cam.position.set(...b[0]).lerp(new THREE.Vector3(...b[2]), k); cam.lookAt(new THREE.Vector3(...b[1]).lerp(new THREE.Vector3(...b[3]), k)); luzCel.intensity = 0; return; }
+  let cx = A ? A.x : ex ? (y.p[0] + q.ex.p[0]) / 2 : y.p[0], cz = A ? A.z : ex ? (y.p[1] + q.ex.p[1]) / 2 : y.p[1]; const an = L.anclas.sentados || L.anclas.parados, sent = (y.pose.alto ?? .9) < .7, alt = sent ? (y.pose.alto - .5) : 0;
+  let rot = A ? A.rot : def.accion === 'mira_lejos' ? 0 : sent ? an.rot : (L.anclas.parados.rot); if (q.vista === 'atras' && !A) rot = 0;
+  // [giro, distancia, altura de la cámara, altura a la que mira, lente]
+  const base = { general: [.42, 6.0, 1.35, sent ? .92 : 1.12, 33], medio: [.30, ex ? 4.9 : 3.5, 1.25, sent ? .84 : 1.12, 30], cerca: [.36, 2.35, 1.35, sent ? .98 : 1.40, 27], espalda: [PI - .32, 4.4, 1.6, 1.2, 32], perfil: [1.15, 3.6, 1.2, sent ? .84 : 1.1, 30] }[T] || [.34, 3.8, 1.3, 1.1, 30];
+  const vi = (L.vistas || {})[T]; let [g, D, hc, hm, le] = base; if (vi) [g, D, hc, hm] = vi; if (L.dentro) { D = Math.min(D, 4.9); if (T === 'perfil') g = .75; }
+  if (T === 'cerca' && ex && !q.ex.ex.velo) { const quienes = def.habla === 'ex' ? q.ex : y; const h = quienes.p; cx = entre(cx, h[0], .62); cz = entre(cz, h[1], .62); D = 2.6; }
+  if (q.vista === 'atras' && T === 'espalda') g = .34; if (sent && an.rot > 3 && T !== 'espalda') g = PI - .55 + (T === 'cerca' ? -1.15 : T === 'perfil' ? -.9 : 0);   // malecón: se sientan viendo al mar
+  const esp = def.espejo && !L.sinEspejo; if (esp) g = T === 'espalda' ? 2 * PI - g : -g; const giro = rot + g + (esp ? -1 : 1) * entre(-.13, .13, k), dist = D * entre(1.07, .93, k); cam.fov = le;
+  cam.position.set(cx + Math.sin(giro) * dist + mano[0], hc + alt + mano[1], cz + Math.cos(giro) * dist); if (L.dentro) { cam.position.x = lim(cam.position.x, -2.85, 2.85); }
+  cam.userData.mira = [cx, cz]; cam.lookAt(cx, hm + alt - .06 + mano[1] * .4, cz); const v = new THREE.Vector3(cx, 0, cz); luzCel.position.set(entre(cx, cam.position.x, .42), 1.75, entre(cz, cam.position.z, .42)); luzCel.intensity = (def.momento === 'antes' ? 1.6 : 2.4) * (T === 'espalda' ? .5 : 1);
+  if (q.foco === 'celular' && T !== 'general') luzCel.intensity *= .6;
+}
+
+window.cuadro = async (u) => {
+  const [ta, tb] = def._tramo || [0, 1], d = def._dur || 4, D = d / (tb - ta), t = u * d, ts = ta * D + t, T = ts + (def._t0 || 0) + 20, q = ACCIONES[def.accion] ? ACCIONES[def.accion](ts, D, L, def.habla) : {};
+  for (const n of ['yo', 'ex']) { const p = gente[n], x = q[n]; if (!p || !x) continue; p.raiz.position.set(x.p[0], def.mundo === 'calle' && Math.abs(x.p[0]) > 2.05 ? .165 : 0, x.p[1]); p.raiz.rotation.y = x.rot; const e = Object.assign({}, x.pose); if (x.ex.ny !== undefined) e.ny = (e.ny || 0) + x.ex.ny; if (e.alto === undefined) e.alto = .9; p.poner(e, T, x.ex); if (x.ex.velo !== undefined) { p.raiz.visible = x.ex.velo > .01; p.raiz.traverse(m => { if (m.isMesh) m.material.opacity = x.ex.velo; }); } }
+  cam.updateProjectionMatrix(); camara(q, u, t); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); L.tic(T, cam, d);
+  const c = q.yo ? q.yo.p : [L.anclas.parados.x, L.anclas.parados.z]; sol.target.position.set(c[0], .6, c[1]); sol.position.copy(sol.target.position).add(sol.userData.d); esc.updateMatrixWorld(true);
+  if (L.reflejo) { rend.shadowMap.autoUpdate = true; L.reflejo.dibujar(rend, esc, cam, T); }
+  fin.uniforms.t.value = u; comp.render(); return rend.domElement.toDataURL('image/jpeg', .92);
+};
+window.__info = () => ({ tri: rend.info.render.triangles, lla: rend.info.render.calls, prog: rend.info.programs.length });
+window.listo = true;
+</script></body></html>

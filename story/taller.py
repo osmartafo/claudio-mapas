@@ -1,11 +1,12 @@
-"""Taller: Railway escribe el video y la Mac del dueño lo dibuja en Blender, con su tarjeta gráfica.
+"""Taller: la Mac del dueño ayuda a Railway en dos cosas: dibuja en Blender las tomas de objetos reales y escribe los guiones de los
+cortos con su propia sesión de Claude.
 
 Cómo se hablan. La Mac es la que llama (mac/taller_mac.py): pregunta cada pocos segundos si hay trabajo, baja la receta y los
 modelos, dibuja y sube el video de esa escena. Railway nunca entra a la Mac, así que no hay que abrir puertos ni dar permisos.
 Todo va por https con la clave STORY_TALLER_CLAVE en un encabezado. Sin esa variable, nada de esto existe.
 
-Si la Mac está apagada, se duerme a la mitad o algo falla, el video sale igual: se dibuja completo en Railway como siempre.
-Nunca se mezclan escenas de los dos lados, porque no se ven iguales.
+Si la Mac está apagada, se duerme a la mitad o algo falla, el video sale igual: Railway dibuja esas tomas y escribe con la API.
+Los lugares con gente (story/mundos.py) siempre los dibuja Railway; las tomas de objetos van todas del mismo lado, para que se vean iguales.
 """
 import copy, hmac, os, re, secrets, shutil, subprocess, threading, time
 
@@ -19,6 +20,9 @@ FORMAS = {"cuarto", "foco", "bokeh", "celular", "cilindro", "caja", "esfera", "c
 
 _cond = threading.Condition()
 _trabajos = {}       # id -> trabajo
+_textos = {}         # id -> guion por escribir
+RECOGE, ESCRIBE = 40, 300  # segundos para que la Mac tome un guion, y para que lo termine
+MAX_TEXTO = 400_000
 _visto = {"t": 0.0, "equipo": ""}
 
 
@@ -47,7 +51,8 @@ def soportado(modelo):
 def dibujar(tomas, fps, aviso=None):
     """tomas: lista de (modelo, segundos, carpeta). True si la Mac dibujó todas; si no, no deja nada a medias."""
     from . import tres
-    if not tomas or not conectada() or not all(soportado(m) for m, _, _ in tomas):
+    tomas = [t for t in tomas if soportado(t[0])]
+    if not tomas or not conectada():
         return False
     inicio, plazo = time.time(), float(os.environ.get("STORY_TALLER_LIMITE") or 3600)
     limite = inicio + plazo
@@ -100,6 +105,39 @@ def _fallo(t, por):
     _cond.notify_all()
 
 
+def escribir(sistema, pedido):
+    """El texto que contesta el Claude de la Mac, o None si no está, está ocupada o falla: quien llama usa la API."""
+    if not conectada() or len(sistema) + len(pedido) > MAX_TEXTO:
+        return None
+    t = {"id": secrets.token_hex(12), "sistema": sistema, "pedido": pedido, "estado": "espera", "texto": None}
+    inicio = time.time()
+    with _cond:
+        _textos[t["id"]] = t
+        _cond.notify_all()
+        try:
+            while t["estado"] in ("espera", "escribiendo"):
+                if time.time() - inicio > (RECOGE if t["estado"] == "espera" else RECOGE + ESCRIBE):
+                    print("Taller: la Mac no contestó el guion a tiempo; se usa la API")
+                    break
+                _cond.wait(1)
+            return t["texto"]
+        finally:
+            _textos.pop(t["id"], None)
+
+
+def recibir_texto(ident, texto):
+    """Lo que escribió la Mac. Vacío quiere decir que no pudo."""
+    with _cond:
+        _visto["t"] = time.time()
+        t = _textos.get(ident)
+        if not t or t["estado"] != "escribiendo":
+            return False
+        t["texto"] = texto if isinstance(texto, str) and texto.strip() else None
+        t["estado"] = "listo"
+        _cond.notify_all()
+        return True
+
+
 # ---------------------------------------------------------------- lado de la Mac (lo llama story/monitor.py)
 def tomar(equipo="", espera=20):
     """El siguiente trabajo, o None si no hay. Espera un poco para no preguntar a cada rato."""
@@ -107,6 +145,10 @@ def tomar(equipo="", espera=20):
     with _cond:
         while True:
             _visto.update(t=time.time(), equipo=re.sub(r"[^\w .-]", "", str(equipo))[:40])
+            g = next((x for x in _textos.values() if x["estado"] == "espera"), None)  # primero lo que se escribe: el video espera por eso
+            if g:
+                g["estado"] = "escribiendo"
+                return {"id": g["id"], "que": "texto", "sistema": g["sistema"], "pedido": g["pedido"]}
             t = next((x for x in _trabajos.values() if x["estado"] == "espera"), None)
             if t:
                 t["estado"], t["t"] = "dibujando", time.time()

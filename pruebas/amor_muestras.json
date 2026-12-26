@@ -8,91 +8,91 @@
    {
     "quien": "yo",
     "texto": "Durante un año le revisé el celular a mi novio todas las noches, mientras dormía.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "accion": "se_acuesta"
+    "accion": "distantes"
    },
    {
     "quien": "yo",
     "texto": "Nunca le encontré nada, y eso me ponía peor.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "toma": "su_lado"
+    "accion": "mira_celular"
    },
    {
     "quien": "yo",
     "texto": "Le armé un pleito por una compañera del trabajo, y la bloqueó.",
-    "lugar": "mesa",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "acerca_taza"
+    "accion": "discuten"
    },
    {
     "quien": "yo",
     "texto": "Le armé otro porque los jueves llegaba tarde del fut, y dejó de ir.",
-    "lugar": "puerta",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "se_cierra"
+    "accion": "se_va"
    },
    {
     "quien": "yo",
     "texto": "Hasta me dio su contraseña. Me dijo: para que ya estés tranquila.",
-    "lugar": "sala",
+    "lugar": "parque",
     "momento": "antes",
-    "accion": "se_sienta"
+    "accion": "platican"
    },
    {
     "quien": "yo",
     "texto": "Pero yo seguía buscando.",
-    "lugar": "sala",
+    "lugar": "parque",
     "momento": "antes",
-    "accion": "se_va_la_luz"
+    "accion": "recargados"
    },
    {
     "quien": "yo",
     "texto": "Una noche me cachó, y en lugar de enojarse me preguntó: ¿qué es lo que quieres encontrar?",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "toma": "lampara"
+    "accion": "confiesa"
    },
    {
     "quien": "yo",
     "texto": "Le dije que la verdad.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "accion": "se_levanta"
+    "accion": "discuten"
    },
    {
     "quien": "yo",
     "texto": "Entonces puso su celular en la mesa, abierto, y me dijo: va. Ahora préstame el tuyo.",
-    "lugar": "mesa",
+    "lugar": "calle",
     "momento": "antes",
-    "toma": "tazas"
+    "accion": "caminan"
    },
    {
     "quien": "yo",
     "texto": "No se lo di.",
-    "lugar": "mesa",
+    "lugar": "calle",
     "momento": "antes",
-    "accion": "se_va_la_luz"
+    "accion": "confiesa"
    },
    {
     "quien": "yo",
     "texto": "Se quedó un rato con la mano estirada. Luego se paró y se fue a hacer su maleta.",
-    "lugar": "mesa",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "arrima_silla"
+    "accion": "se_va"
    },
    {
     "quien": "yo",
     "texto": "A todos les dije que me dejó por celosa, y me creyeron.",
-    "lugar": "puerta",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "jalan_maleta"
+    "accion": "mira_lejos"
    },
    {
     "quien": "yo",
     "texto": "Anoche mi celular se prendió a la hora de siempre, con el mensaje de siempre.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "ahora",
     "accion": "llega_mensaje",
     "mensaje": "¿Ya se durmió?",
@@ -101,9 +101,9 @@
    {
     "quien": "yo",
     "texto": "Decía: ¿ya se durmió?",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "ahora",
-    "toma": "celular"
+    "accion": "recuerda"
    }
   ],
   "reflexion": "Él todavía cree que me dejó por celosa."
@@ -117,100 +117,100 @@
    {
     "quien": "yo",
     "texto": "Le pedí matrimonio a mi novia enfrente de toda su familia para que no me pudiera decir que no.",
-    "lugar": "pastel",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "acerca_copa"
+    "accion": "abrazo"
    },
    {
     "quien": "yo",
     "texto": "Yo ya sabía que ella me iba a dejar. Le encontré la maleta hecha, atrás de las camisas.",
-    "lugar": "closet",
+    "lugar": "depa",
     "momento": "antes",
-    "accion": "se_mecen"
+    "accion": "mira_celular"
    },
    {
     "quien": "yo",
     "texto": "Entonces compré el anillo a doce pagos y me esperé al cumpleaños de su mamá.",
-    "lugar": "pastel",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "cae_anillo"
+    "accion": "bailan"
    },
    {
     "quien": "yo",
     "texto": "Su mamá lloró, su papá me abrazó, y ella dijo que sí con una cara que nada más yo vi.",
-    "lugar": "pastel",
+    "lugar": "azotea",
     "momento": "antes",
-    "toma": "general"
+    "accion": "platican"
    },
    {
     "quien": "yo",
     "texto": "Esa noche me preguntó: ¿por qué hoy? ¿Por qué enfrente de todos?",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "toma": "lampara"
+    "accion": "confiesa"
    },
    {
     "quien": "yo",
     "texto": "Le dije que eran sus nervios.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "antes",
-    "accion": "se_va_la_luz"
+    "accion": "distantes"
    },
    {
     "quien": "yo",
     "texto": "Cada que me decía: tenemos que hablar, yo le hablaba de los centros de mesa. Así ocho meses.",
-    "lugar": "mesa",
+    "lugar": "parque",
     "momento": "antes",
-    "accion": "acerca_taza"
+    "accion": "caminan"
    },
    {
     "quien": "yo",
     "texto": "Se fue tres semanas antes de la boda.",
-    "lugar": "puerta",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "se_cierra"
+    "accion": "se_va"
    },
    {
     "quien": "yo",
     "texto": "Todos se pusieron de mi lado, y yo los dejé hablar.",
-    "lugar": "sala",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "pasa_coche"
+    "accion": "solo_camina"
    },
    {
     "quien": "yo",
     "texto": "Hasta su papá le dejó de contestar el teléfono.",
-    "lugar": "sala",
+    "lugar": "parque",
     "momento": "ahora",
-    "accion": "se_para"
+    "accion": "solo_sentado"
    },
    {
     "quien": "yo",
     "texto": "Ayer su mamá me trajo el anillo.",
-    "lugar": "puerta",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "se_abre"
+    "accion": "espera"
    },
    {
     "quien": "yo",
     "texto": "Me dijo: perdónala, hijo, no sé por qué te hizo esto.",
-    "lugar": "mesa",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "humea"
+    "accion": "llora"
    },
    {
     "quien": "yo",
     "texto": "Yo sí sabía.",
-    "lugar": "pastel",
+    "lugar": "malecon",
     "momento": "ahora",
-    "toma": "anillo"
+    "accion": "recuerda"
    },
    {
     "quien": "yo",
     "texto": "Le dije: no se preocupe, señora.",
-    "lugar": "mesa",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "se_enfria"
+    "accion": "mira_lejos"
    }
   ],
   "reflexion": "Del anillo todavía debo tres pagos."
@@ -224,42 +224,42 @@
    {
     "quien": "yo",
     "texto": "Mi ex me debe ochenta mil pesos, y él dice que el que le debe soy yo.",
-    "lugar": "sala",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "pasa_coche"
+    "accion": "discuten"
    },
    {
     "quien": "ex",
     "texto": "Me los dio para poner un café. Lo que no cuenta es que lo íbamos a poner los dos.",
-    "lugar": "mesa",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "acerca_taza"
+    "accion": "abrazo"
    },
    {
     "quien": "yo",
     "texto": "Eran mis ahorros de seis años, y se los di sin firmar nada, porque era él.",
-    "lugar": "mesa",
+    "lugar": "azotea",
     "momento": "antes",
-    "toma": "tazas"
+    "accion": "platican"
    },
    {
     "quien": "ex",
     "texto": "Yo renuncié a mi trabajo. Y el día que abrimos, no llegó.",
-    "lugar": "mesa",
+    "lugar": "depa",
     "momento": "antes",
-    "accion": "se_va_la_luz"
+    "accion": "espera"
    },
    {
     "quien": "yo",
     "texto": "Es que me ofrecieron un puesto en Monterrey. Era un año nada más.",
-    "lugar": "puerta",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "jalan_maleta"
+    "accion": "se_va"
    },
    {
     "quien": "ex",
     "texto": "Me avisó por mensaje, con el local lleno.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "ahora",
     "accion": "llega_mensaje",
     "mensaje": "No llego. Luego te explico",
@@ -268,58 +268,58 @@
    {
     "quien": "yo",
     "texto": "Pero le mandé dinero cada quincena. ¿Eso no es estar?",
-    "lugar": "sala",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "se_sienta"
+    "accion": "solo_sentado"
    },
    {
     "quien": "ex",
     "texto": "Me marcaba para preguntar cuánto vendimos. Nunca cómo estaba.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "ahora",
-    "toma": "su_lado"
+    "accion": "mira_celular"
    },
    {
     "quien": "yo",
     "texto": "Cuando cerró el café le dije: pues me debes ochenta mil.",
-    "lugar": "mesa",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "se_enfria"
+    "accion": "discuten"
    },
    {
     "quien": "ex",
     "texto": "Le dije que sí. No le dije que cerré porque me operaron.",
-    "lugar": "bano",
+    "lugar": "parque",
     "momento": "ahora",
-    "accion": "sin_vapor"
+    "accion": "llora"
    },
    {
     "quien": "yo",
     "texto": "Me enteré por su hermana. Le dije: ¿por qué no me habló? Y me contestó: sí te habló.",
-    "lugar": "puerta",
+    "lugar": "parque",
     "momento": "ahora",
-    "accion": "caen_llaves"
+    "accion": "confiesa"
    },
    {
     "quien": "ex",
     "texto": "Tres veces, la noche antes de entrar. Me dijo que estaba en una junta.",
-    "lugar": "cama",
+    "lugar": "parque",
     "momento": "ahora",
-    "accion": "prende_lampara"
+    "accion": "solo_sentado"
    },
    {
     "quien": "yo",
     "texto": "Hoy me depositó los ochenta mil completos.",
-    "lugar": "puerta",
+    "lugar": "calle",
     "momento": "ahora",
-    "accion": "se_abre"
+    "accion": "solo_camina"
    },
    {
     "quien": "ex",
     "texto": "Vendí todo lo del café, hasta la guitarra. Yo ya le pagué. Ahora le toca a él.",
-    "lugar": "sala",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "se_para_disco"
+    "accion": "recuerda"
    }
   ],
   "reflexion": "Los ochenta mil siguen en mi cuenta. No los he tocado."
@@ -333,42 +333,42 @@
    {
     "quien": "yo",
     "texto": "La noche que murió mi mamá, la que le agarraba la mano era mi novia. Yo no.",
-    "lugar": "cama",
+    "lugar": "parque",
     "momento": "ahora",
-    "toma": "su_lado"
+    "accion": "recuerda"
    },
    {
     "quien": "yo",
     "texto": "Yo le dije a ella que no me dejaban salir del trabajo. Era mentira.",
-    "lugar": "puerta",
+    "lugar": "calle",
     "momento": "ahora",
-    "toma": "llaves"
+    "accion": "solo_camina"
    },
    {
     "quien": "yo",
     "texto": "Estaba aquí, sentada en la sala, con las llaves en la mano, porque no me atrevía a verla así.",
-    "lugar": "sala",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "se_sienta"
+    "accion": "solo_sentado"
    },
    {
     "quien": "yo",
     "texto": "Me marcó a las nueve: ¿ya vienes? Y le dije: ya casi.",
-    "lugar": "sala",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "pasa_coche"
+    "accion": "mira_celular"
    },
    {
     "quien": "yo",
     "texto": "A las once le dije lo mismo.",
-    "lugar": "mesa",
+    "lugar": "depa",
     "momento": "ahora",
-    "accion": "se_enfria"
+    "accion": "espera"
    },
    {
     "quien": "yo",
     "texto": "A la una me mandó un audio. No lo abrí, porque ya sabía lo que era.",
-    "lugar": "cama",
+    "lugar": "depa",
     "momento": "ahora",
     "accion": "llega_mensaje",
     "mensaje": "Audio (0:14)",
@@ -377,51 +377,51 @@
    {
     "quien": "yo",
     "texto": "En el velorio les dijo a mis hermanos que me agarró el tráfico, que llegué por un minuto.",
-    "lugar": "banca",
+    "lugar": "parque",
     "momento": "antes",
-    "accion": "parpadea_farol"
+    "accion": "abrazo"
    },
    {
     "quien": "yo",
     "texto": "Me cubrió. Y desde ese día no la pude ver a los ojos.",
-    "lugar": "bano",
+    "lugar": "parque",
     "momento": "antes",
-    "toma": "espejo"
+    "accion": "distantes"
    },
    {
     "quien": "yo",
     "texto": "Dos meses después le dije que ya no la quería. Era más fácil que decirle por qué.",
-    "lugar": "mesa",
+    "lugar": "azotea",
     "momento": "antes",
-    "accion": "se_va_la_luz"
+    "accion": "confiesa"
    },
    {
     "quien": "yo",
     "texto": "Me preguntó: ¿qué te hice? Y le dije: nada.",
-    "lugar": "puerta",
+    "lugar": "azotea",
     "momento": "ahora",
-    "accion": "se_cierra"
+    "accion": "se_va"
    },
    {
     "quien": "yo",
     "texto": "Mi hermana todavía me dice: qué bueno que alcanzaste a despedirte.",
-    "lugar": "banca",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "llueve"
+    "accion": "discuten"
    },
    {
     "quien": "yo",
     "texto": "Hoy, un año después, abrí el audio.",
-    "lugar": "cama",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "prende_lampara"
+    "accion": "mira_celular"
    },
    {
     "quien": "ex",
     "texto": "Amor, tu mamá pregunta por ti. Le dije que ya vienes subiendo, y se quedó bien tranquila. Tú vente con cuidado.",
-    "lugar": "puerta",
+    "lugar": "malecon",
     "momento": "ahora",
-    "accion": "se_abre"
+    "accion": "recuerda"
    }
   ],
   "reflexion": "Terminé con la única persona que sabía dónde estaba yo."

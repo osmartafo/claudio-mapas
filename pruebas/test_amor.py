@@ -4,11 +4,11 @@ from pruebas._entorno import Base
 import copy, json, os
 from unittest import mock
 
-from story import amor, catalogo, cerebros, generos
+from story import amor, catalogo, cerebros, ficcion, generos, mundos, taller
 
 MUESTRAS = json.load(open(os.path.join(os.path.dirname(__file__), "amor_muestras.json"), encoding="utf-8"))
 
-CON_SET = [n for n, l in amor.LUGARES.items() if not l.get("mundos")]
+CON_SET = list(amor.LUGARES)
 
 
 def borrador(pareja="mujer_y_hombre"):
@@ -57,9 +57,9 @@ class Guion(Base):
     def test_no_deja_pasar_un_telegrama(self):
         """Lo que hizo horroroso al guion anterior: frases sueltas de tres palabras, sin causa y sin que nadie hable."""
         frases = ["Él se fue.", "Ya es agosto. Queda una taza.", "No la lavo.", "La luz sigue igual. El vaso también.", "Nadie llama. Nadie viene."] * 5
-        l = amor.normalizar({"lineas": [{"texto": f, "lugar": "mesa"} for f in frases]})
+        l = amor.normalizar({"lineas": [{"texto": f, "lugar": "depa", "accion": "lugar"} for f in frases]})
         malo = " ".join(amor.revisar(l, "Una taza que nadie usa.", "taza", "mujer_y_hombre", "una_voz"))
-        for pista in ("telégrafo", "encadenan", "Nadie habla", "se mueve"):
+        for pista in ("telégrafo", "encadenan", "Nadie habla"):
             self.assertIn(pista, malo)
 
     def test_contenido_borrador_auditores_y_lector(self):
@@ -114,29 +114,69 @@ class Guion(Base):
             with self.assertRaises(ValueError):
                 amor.armar(d, "dos_hombres", "una_voz")
 
-    def test_no_se_repite_la_misma_toma_seguida(self):
+    def test_ninguna_escena_va_sin_gente_ni_accion(self):
+        """La queja que originó esto: un video de amor con puros muebles quietos."""
         for p, m in MUESTRAS.items():
-            es = amor.armar(m, p, m["forma"])["escenas"]
-            for a, b in zip(es, es[1:]):
-                self.assertFalse("set" in a and a["set"] == b.get("set") and a["toma"] == b["toma"], p)
+            spec = amor.armar(m, p, m["forma"])
+            acc = [e["mundo"]["accion"] for e in spec["escenas"]]
+            self.assertNotIn("lugar", acc)
+            self.assertGreaterEqual(sum(a in amor._JUNTOS for a in acc), len(acc) / 3, p)
+            for a, b in zip(spec["escenas"], spec["escenas"][1:]):
+                self.assertNotEqual((a["set"], a["mundo"]["accion"], a["mundo"]["toma"]), (b["set"], b["mundo"]["accion"], b["mundo"]["toma"]))
 
-    def test_acciones_inventadas_repetidas_o_fuera_de_su_momento_se_quitan(self):
+    def test_acciones_inventadas_repetidas_o_fuera_de_su_momento_se_cambian(self):
         m = borrador()
         for l in m["lineas"]:
-            l.update(lugar="puerta", accion="se_abre", momento="ahora")
+            l.update(lugar="calle", accion="abrazo", momento="antes")
         m["lineas"][5].update(accion="explota")
-        m["lineas"][6].update(lugar="cama", accion="prende_lampara", momento="antes")  # solo existe de noche
-        m["lineas"][7].update(lugar="cama", accion="llega_mensaje", mensaje="", momento="ahora")  # sin frase no hay aviso
-        acc = [l.get("accion") for l in amor.normalizar(m)]
-        self.assertEqual(acc.count("se_abre"), 2)
-        self.assertEqual(acc[5:8], [None, None, None])
+        m["lineas"][6].update(accion="recargados")  # en la calle no hay dónde sentarse
+        m["lineas"][7].update(accion="llega_mensaje", mensaje="")  # sin frase no hay aviso
+        l = amor.normalizar(m)
+        acc = [x["accion"] for x in l]
+        self.assertLessEqual(acc.count("abrazo"), 3)
+        self.assertFalse([1 for a, b in zip(acc, acc[1:]) if a == b])
+        self.assertNotIn("llega_mensaje", acc)
+        for x in l:
+            self.assertIn(x["accion"], mundos.acciones_de(x["lugar"], x["momento"]))
+        self.assertEqual(l[-1]["momento"], "ahora")
 
     def test_el_mensaje_llega_a_la_escena(self):
         spec = amor.armar(MUESTRAS["dos_mujeres"], "dos_mujeres", "ultima_linea")
-        avisos = [a for e in spec["escenas"] for a in e.get("actos") or [] if a["verbo"] == "avisa"]
-        self.assertEqual([(a["texto"], a["nombre"]) for a in avisos], [("Audio (0:14)", "Ella")])
-        self.assertIn("celular", [o["id"] for e in spec["escenas"] for o in e.get("extra") or []])
+        avisos = [e["mundo"] for e in spec["escenas"] if e["mundo"]["accion"] == "llega_mensaje"]
+        self.assertEqual([(a["mensaje"], a["de"]) for a in avisos], [("Audio (0:14)", "Ella")])
 
+    def test_los_detalles_de_blender_son_pocos_y_solo_con_la_mac(self):
+        m = borrador()
+        for i in (0, 3, 5, 7, 9):
+            m["lineas"][i].update(lugar="pastel", accion="cae_anillo", momento="ahora")
+        l = amor.normalizar(m)
+        self.assertEqual([i for i, x in enumerate(l) if x["lugar"] == "pastel"], [3, 5])
+        self.assertNotIn("cae_anillo", amor._menu_lugares())
+        self.assertIn("cae_anillo", amor._menu_lugares(True))
+        s = amor.armar(m, "mujer_y_hombre", "una_voz")
+        self.assertTrue(s["escenas"][3]["actos"] and s["sets"][s["escenas"][3]["set"]]["objetos"])
+
+
+class Mundos(Base):
+    def test_la_pagina_conoce_todo_el_menu(self):
+        import re
+        lug, acc, html = (open(f"assets/tres/{f}", encoding="utf-8").read() for f in ("mundo/lugares.js", "mundo/acciones.js", "mundo.html"))
+        for n in mundos.LUGARES:
+            self.assertRegex(lug, rf"\nfunction {n}\(")
+        for n, (_, _, tomas, _) in mundos.ACCIONES.items():
+            if n != "llega_mensaje":
+                self.assertRegex(acc, rf"\n  {n}: \(")
+            for t in tomas:
+                self.assertRegex(html, rf"'{t}'|{t}: \[")
+
+    def test_la_pareja_es_la_misma_en_todo_el_video_y_no_se_confunde(self):
+        for tipo in amor.PAREJAS:
+            for semilla in range(40):
+                g = mundos.pareja(tipo, semilla)
+                self.assertEqual(g, mundos.pareja(tipo, semilla))
+                self.assertNotEqual(g["yo"]["arriba"], g["ex"]["arriba"])
+                self.assertNotEqual(g["yo"]["corte"], g["ex"]["corte"])
+            self.assertEqual([g["yo"]["hombre"], g["ex"]["hombre"]], [amor.PAREJAS[tipo][i].startswith("hombre") for i in (0, 1)])
 
 
 class Parejas(Base):

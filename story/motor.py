@@ -27,7 +27,7 @@ Especificación (lo que escribe el guionista, humano o IA):
 }
 """
 from . import marca
-import json, math, os, subprocess, unicodedata, gzip
+import json, math, os, subprocess, threading, unicodedata, gzip
 import numpy as np
 import skia
 from . import broll as _broll
@@ -436,21 +436,39 @@ class Short:
             return
         from . import taller, tres
         tomas = [(m, d, c) for m, d, c, _ in trabajos]
-        try:  # si la Mac del dueño está conectada, las dibuja ella en Blender; si no, sigue abajo como siempre
-            taller.dibujar([t for t in tomas if not tres.completa(t[2], t[1], FPS_3D)], FPS_3D, aviso)
-        except Exception as err:
-            print("Taller:", err)
-        for vuelta in range(2):  # una falla suelta de Chromium se arregla repitiendo solo esa escena
-            faltan = [t for t in tomas if not tres.completa(t[2], t[1], FPS_3D)]
+        # con la Mac conectada, ella dibuja en Blender las tomas de objetos mientras aquí se dibujan los lugares con gente
+        de_mac = [t for t in tomas if taller.soportado(t[0]) and not tres.completa(t[2], t[1], FPS_3D)] if taller.conectada() else []
+        hilo = None
+        if de_mac:
+            def en_la_mac():
+                try:
+                    taller.dibujar(de_mac, FPS_3D)
+                except Exception as err:
+                    print("Taller:", err)
+            hilo = threading.Thread(target=en_la_mac, daemon=True)
+            hilo.start()
+        trabadas = 0
+        for vuelta in range(3):  # una falla suelta de Chromium se arregla repitiendo solo esa escena
+            if vuelta and hilo:
+                hilo.join()
+                hilo = None
+            de_aqui = [t for t in tomas if not (hilo and any(t is m for m in de_mac))]
+            faltan = [t for t in de_aqui if not tres.completa(t[2], t[1], FPS_3D)]
             if not faltan:
+                if hilo:
+                    continue
                 break
             try:
                 tres.render_paralelo(faltan, ancho=608, alto=1080, fps=FPS_3D, aviso=aviso if not vuelta else None)
             except TimeoutError as err:
                 print("Escenas 3D:", err)
-                break  # trabado: otra vuelta tardaría lo mismo; se aprovecha lo que sí quedó
+                trabadas += 1
+                if trabadas > 1 or "sin avanzar" not in str(err):
+                    break  # trabado dos veces o acabado el tiempo total: se aprovecha lo que sí quedó
             except Exception as err:
                 print("Escenas 3D:", err)
+        if hilo:
+            hilo.join()
         buenas = [(e, d, c) for _, d, c, e in trabajos if tres.completa(c, d, FPS_3D)]
         for e, d, c in buenas:
             e["_cuadros"], e["_n"] = c, tres.cuadros_de(d, FPS_3D)
@@ -1116,6 +1134,13 @@ class Short:
             self.dibujar(c, t)
         sup.makeImageSnapshot().save(ruta, skia.kJPEG)
 
+    def _volumen_musica(self):
+        """La música va bajita bajo la voz; cuando ya nadie habla sube en dos segundos, para que el final no quede mudo."""
+        fin = self.voz.duracion if getattr(self, "voz", None) else None
+        if not fin or self.duracion - fin < 3:
+            return "0.22"
+        return f"'0.22+0.68*clip((t-{fin:.2f})/2,0,1)':eval=frame"
+
     def render(self, salida, voz_mp3=None, musica_wav=None, progreso=None, sfx_wav=None):
         tmp = salida[:-4] + ".tmp.mp4"
         cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{self.W}x{self.H}",
@@ -1125,11 +1150,12 @@ class Short:
             cmd += ["-i", voz_mp3]
         if musica_wav:
             cmd += ["-i", musica_wav]
+        # la voz se rellena con silencio hasta el final: el compresor corta la música en cuanto se acaba la voz
         if voz_mp3 and musica_wav and sfx_wav:
-            cmd += ["-i", sfx_wav, "-filter_complex", "[1:a]volume=1.0,asplit=2[vz1][vz2];[2:a]volume=0.22[mu];[mu][vz1]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[mud];[3:a]volume=0.32[fx];[vz2][mud][fx]amix=inputs=3:duration=longest:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aud]",
+            cmd += ["-i", sfx_wav, "-filter_complex", f"[1:a]apad=whole_dur={self.duracion:.2f},asplit=2[vz1][vz2];[2:a]volume={self._volumen_musica()}[mu];[mu][vz1]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[mud];[3:a]volume=0.32[fx];[vz2][mud][fx]amix=inputs=3:duration=longest:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aud]",
                     "-map", "0:v", "-map", "[aud]"]
         elif voz_mp3 and musica_wav:
-            cmd += ["-filter_complex", "[1:a]volume=1.0,asplit=2[vz1][vz2];[2:a]volume=0.22[mu];[mu][vz1]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[mud];[vz2][mud]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aud]",
+            cmd += ["-filter_complex", f"[1:a]apad=whole_dur={self.duracion:.2f},asplit=2[vz1][vz2];[2:a]volume={self._volumen_musica()}[mu];[mu][vz1]sidechaincompress=threshold=0.05:ratio=4:attack=20:release=400[mud];[vz2][mud]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aud]",
                     "-map", "0:v", "-map", "[aud]"]
         elif voz_mp3 or musica_wav:
             cmd += ["-map", "0:v", "-map", "1:a"]

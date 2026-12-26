@@ -45,6 +45,9 @@ PASOS = {
     "voz_llave": ("La llave de ElevenLabs no sirve", [
         "Entra a elevenlabs.io, abre tu perfil y luego API Keys", "Crea una llave nueva con permiso de Text to Speech, Speech to Text y User (lectura)",
         _RAILWAY, "Cambia el valor de ELEVENLABS_API_KEY y guarda"]),
+    "voz_escucha": ("Tu llave de ElevenLabs puede hablar, pero no puede escuchar", [
+        "Entra a elevenlabs.io y abre API Keys", "Edita la llave de STORY y activa el permiso Speech to Text (también User, en lectura)",
+        "Guarda y mándame otra vez la nota de voz: no hay que tocar nada en Railway", "Mientras tanto escríbeme, eso sí funciona"]),
     "voz_permiso": ("La llave de ElevenLabs no me deja ver tus créditos", [
         "Entra a elevenlabs.io y abre API Keys", "Edita la llave de STORY y activa el permiso User (lectura)",
         "No es urgente: las voces pueden seguir funcionando. Solo así puedo avisarte antes de que se acaben"]),
@@ -81,6 +84,7 @@ _ERRORES = (  # texto del error -> pasos. El orden importa: gana el primero
     (r"invalid x-api-key|authentication_error", "claude_llave"),
     (r"not_found_error.*model|model:.*not found", "claude_modelo"),
     (r"elevenlabs.*(?:quota|credits)|quota_exceeded", "voz_creditos"),
+    (r"notas de voz.*dijo 40[13]", "voz_escucha"),
     (r"elevenlabs dijo 401|elevenlabs.*invalid.api.key", "voz_llave"),
     (r"meta dijo.*(?:session has expired|access token|validating)|error validating access token", "meta_token"),
     (r"invalid_grant|token has been expired or revoked|google dijo.*expired", "youtube"),
@@ -323,7 +327,7 @@ def relieve():
 
 def vida():
     """La capa que hace actuar a los objetos. Sin ella las escenas salen, pero quietas."""
-    falta = [f for f in ("vida.js", "escena.html", "three.module.min.js") if not os.path.exists(os.path.join(RAIZ, "assets", "tres", f))]
+    falta = [f for f in ("vida.js", "escena.html", "mundo.html", "mundo/lugares.js", "mundo/gente.js", "three.module.min.js") if not os.path.exists(os.path.join(RAIZ, "assets", "tres", f))]
     return _r("vida", "Animación de objetos", "mal" if falta else "ok", "faltan " + ", ".join(falta) if falta else "lista")
 
 
@@ -333,7 +337,7 @@ def taller():
     if not t.clave():
         return _r("taller", n, "apagado", "sin conectar; todo se dibuja en Railway")
     if t.conectada():
-        return _r("taller", n, "ok", "tu Mac está conectada y dibuja en Blender")
+        return _r("taller", n, "ok", "tu Mac está conectada: escribe con tu Claude y dibuja objetos en Blender")
     return _r("taller", n, "apagado", "tu Mac no está conectada; se dibuja en Railway mientras tanto")
 
 

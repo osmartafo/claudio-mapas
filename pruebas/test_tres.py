@@ -37,7 +37,21 @@ class Limite(Base):
     def test_esperar_regresa_cuando_terminan(self):
         f = Future()
         f.set_result(True)
-        self.assertTrue(tres._esperar([f], 5))
+        self.assertIsNone(tres._esperar([f], 5, 5, lambda: 0))
+
+    def test_lento_pero_avanzando_no_se_corta(self):
+        """Lo que echó a perder un video real: 5 de 14 escenas perdidas por un tope corto cuando todo iba bien, solo despacio."""
+        f, van = Future(), iter(range(100))
+
+        def contar():
+            n = next(van)
+            if n == 12:
+                f.set_result(True)
+            return n
+        self.assertIsNone(tres._esperar([f], 60, 0.15, contar, cada=0.05))
+
+    def test_sin_cuadros_nuevos_se_corta(self):
+        self.assertIn("sin avanzar", tres._esperar([Future()], 60, 0.2, lambda: 7, cada=0.05))
 
     def test_cada_cuadro_lleva_tiempo_limite_en_el_navegador(self):
         import inspect

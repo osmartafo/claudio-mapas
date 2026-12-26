@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Taller de STORY en la Mac: pregunta a Railway si hay escenas, las dibuja en Blender y las regresa.
+"""Taller de STORY en la Mac: pregunta a Railway si hay trabajo. Las tomas de objetos las dibuja en Blender y los guiones los
+escribe con la sesión de Claude Code de esta Mac.
 
   python3 mac/taller_mac.py --conectar   guarda la dirección y la clave (la clave queda en el Llavero de macOS)
   python3 mac/taller_mac.py              se queda trabajando; se detiene con Control C
   python3 mac/taller_mac.py --probar     revisa que Blender, ffmpeg y la conexión estén bien
 
 Solo usa lo que ya trae Python. La Mac siempre es la que llama; nadie puede entrar a ella por aquí. De Railway solo recibe datos
-(medidas, colores y modelos 3D), nunca instrucciones que se ejecuten.
+(medidas, colores, modelos 3D y el texto de lo que hay que escribir). Claude corre sin herramientas: solo puede contestar texto, no
+puede abrir archivos, correr programas ni navegar.
 """
 import getpass, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 
@@ -60,6 +62,33 @@ def ffmpeg():
     for r in (shutil.which("ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", os.path.expanduser("~/.local/bin/ffmpeg")):
         if r and os.path.exists(r):
             return r
+
+
+def claude():
+    for r in (os.environ.get("STORY_CLAUDE"), shutil.which("claude"), os.path.expanduser("~/.local/bin/claude"), "/opt/homebrew/bin/claude", "/usr/local/bin/claude"):
+        if r and os.path.exists(r):
+            return r
+
+
+def redactar(sistema, pedido, limite=280):
+    """Le pide un texto a Claude Code con la sesión del dueño. Sin herramientas, sin sus ajustes ni conectores y sin guardar la charla."""
+    if not claude():
+        raise RuntimeError("falta Claude Code")
+    # con una llave de API en el ambiente cobraría de ahí en vez de usar la sesión
+    ambiente = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "STORY_", "CLAUDE"))}
+    with tempfile.TemporaryDirectory(prefix="story-") as d:
+        ruta = os.path.join(d, "sistema.txt")
+        with open(ruta, "w", encoding="utf-8") as f:
+            f.write(sistema)
+        r = subprocess.run([claude(), "-p", "--model", os.environ.get("STORY_CLAUDE_MODELO", "sonnet"), "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+                            "--no-session-persistence", "--output-format", "json", "--system-prompt-file", ruta], input=pedido, cwd=d, env=ambiente, capture_output=True, text=True, timeout=limite)
+    try:
+        s = json.loads(r.stdout)
+    except ValueError:
+        raise RuntimeError("Claude no contestó: " + (r.stderr or r.stdout)[-200:]) from None
+    if s.get("is_error") or not str(s.get("result") or "").strip():
+        raise RuntimeError("Claude: " + str(s.get("result") or s.get("subtype"))[:200])
+    return s["result"]
 
 
 class Taller:
@@ -146,6 +175,17 @@ class Taller:
                 proc.kill()
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def escribir(self, t):
+        if not re.fullmatch(r"[0-9a-f]{24}", t["id"]):
+            raise ValueError("el trabajo trae números raros")
+        ini, texto = time.time(), ""
+        try:
+            texto = redactar(str(t["sistema"]), str(t["pedido"]))
+            print(time.strftime("%H:%M"), f"guion escrito con Claude en {time.time() - ini:.0f} s", flush=True)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as err:  # vacío: Railway lo escribe con la API
+            print(time.strftime("%H:%M"), "Claude no pudo:", str(err)[:200], flush=True)
+        self.json("POST", "texto/" + t["id"], {"texto": texto}, limite=60)
+
     def trabajar(self, una_vez=False):
         espera = 3
         while True:
@@ -153,7 +193,9 @@ class Taller:
             try:
                 t = self.json("GET", "trabajo", limite=60)
                 espera = 3
-                if t:
+                if t and t.get("que") == "texto":
+                    self.escribir(t)
+                elif t:
                     ini = time.time()
                     print(time.strftime("%H:%M"), f"dibujando una escena de {t['cuadros']} cuadros", flush=True)
                     print(time.strftime("%H:%M"), "escena", self.hacer(t), f"en {time.time() - ini:.0f} s", flush=True)
@@ -209,7 +251,7 @@ def main():
     if "--probar" in sys.argv:
         with _abrir(t.url + "/salud", timeout=30) as r:
             print("Railway contesta" if json.load(r).get("vivo") else "Railway contesta raro")
-        return print("Blender:", blender(), "\nffmpeg:", ffmpeg(), "\nClave guardada:", "sí" if t.llave else "no")
+        return print("Blender:", blender(), "\nffmpeg:", ffmpeg(), "\nClaude:", claude() or "no está; los guiones se escriben con la API", "\nClave guardada:", "sí" if t.llave else "no")
     # mientras el taller esté abierto la Mac no se duerme sola (la pantalla sí se puede apagar)
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     print("Taller abierto. Déjalo así; se cierra con Control C.", flush=True)

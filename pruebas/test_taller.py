@@ -16,7 +16,7 @@ class ConServidor(Base):
         super().setUp()
         p = mock.patch.dict(os.environ, {"STORY_TALLER_CLAVE": CLAVE})
         p.start(); self.addCleanup(p.stop)
-        taller._trabajos.clear(); taller._visto["t"] = 0
+        taller._trabajos.clear(); taller._textos.clear(); taller._visto["t"] = 0
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), monitor._Web)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.server_close); self.addCleanup(self.srv.shutdown)
@@ -122,6 +122,37 @@ class Recorrido(ConServidor):
         self.assertLess(time.time() - ini, 1)
 
 
+class Guiones(ConServidor):
+    def test_el_guion_lo_escribe_la_mac_sin_gastar_api(self):
+        from story import guionista
+        taller._visto["t"], res = time.time(), {}
+        h = threading.Thread(target=lambda: res.update(d=guionista._llamar(None, "sistema", "pedido", 100)), daemon=True)  # sin cliente: la API ni se toca
+        h.start()
+        t = self.pedir("GET", "/taller/trabajo")[1]
+        self.assertEqual((t["que"], t["sistema"]), ("texto", "sistema"))
+        self.assertTrue(self.pedir("POST", "/taller/texto/" + t["id"], json.dumps({"texto": 'Va: {"titulo": "ñ"}'}).encode())[1]["ok"])
+        h.join(5)
+        self.assertEqual(res["d"], {"titulo": "ñ"})
+        self.assertFalse(self.pedir("POST", "/taller/texto/" + t["id"], b'{"texto": "tarde"}')[1]["ok"])
+
+    def test_si_la_mac_no_puede_o_no_contesta_sigue_la_api(self):
+        taller._visto["t"], res = time.time(), {}
+        h = threading.Thread(target=lambda: res.update(t=taller.escribir("s", "p")), daemon=True)
+        h.start()
+        t = self.pedir("GET", "/taller/trabajo")[1]
+        self.pedir("POST", "/taller/texto/" + t["id"], b'{"texto": ""}')
+        h.join(5)
+        self.assertIsNone(res["t"])
+        with mock.patch.object(taller, "RECOGE", 0.3):
+            self.assertIsNone(taller.escribir("s", "p"))
+        self.assertFalse(taller._textos)
+
+    def test_sin_mac_no_espera(self):
+        ini = time.time()
+        self.assertIsNone(taller.escribir("s", "p"))
+        self.assertLess(time.time() - ini, 1)
+
+
 class Escenas(Base):
     def test_todos_los_lugares_de_amor_se_pueden_en_blender(self):
         for l, acc in amor.ACCIONES.items():
@@ -142,6 +173,9 @@ class Escenas(Base):
             self.assertRegex(js, rf"\n    {v}\(a")
             self.assertIn(f"def a_{v}(", py)
 
+    def test_la_gente_no_va_a_blender(self):
+        self.assertFalse(taller.soportado({"mundo": "parque", "objetos": [], "camara": ESCENA["camara"]}))
+
     def test_personajes_y_letreros_se_quedan_en_railway(self):
         self.assertFalse(taller.soportado(dict(ESCENA, objetos=[{"id": "a", "forma": "personaje"}])))
         self.assertFalse(taller.soportado(dict(ESCENA, etiquetas=[{"texto": "x"}])))
@@ -149,6 +183,17 @@ class Escenas(Base):
 
 
 class LadoMac(Base):
+    def test_claude_corre_sin_herramientas_ni_llaves(self):
+        ok = subprocess.CompletedProcess([], 0, '{"result": "hola"}', "")
+        with mock.patch.object(self.m, "claude", return_value="/x/claude"), mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x", "STORY_TALLER_CLAVE": CLAVE}), \
+                mock.patch.object(self.m.subprocess, "run", return_value=ok) as run:
+            self.assertEqual(self.m.redactar("s", "secreto del pedido"), "hola")
+        orden, k = run.call_args.args[0], run.call_args.kwargs
+        self.assertEqual(orden[orden.index("--tools") + 1], "")
+        self.assertIn("--strict-mcp-config", orden)
+        self.assertNotIn("secreto del pedido", orden)
+        self.assertFalse([v for v in k["env"] if v.startswith(("ANTHROPIC", "STORY"))])
+
     def setUp(self):
         super().setUp()
         s = importlib.util.spec_from_file_location("taller_mac", "mac/taller_mac.py")

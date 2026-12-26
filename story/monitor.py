@@ -222,6 +222,11 @@ class _Web(BaseHTTPRequestHandler):
                 return self._json({"ok": True})
             except (ValueError, TypeError, AttributeError):
                 return self._json({"error": "no se entiende"}, 400)
+        if self.command == "POST" and que == "texto" and 0 <= largo <= taller.MAX_TEXTO:
+            try:
+                return self._json({"ok": taller.recibir_texto(ident, json.loads(self.rfile.read(largo) or b"{}").get("texto"))})
+            except (ValueError, AttributeError):
+                return self._json({"error": "no se entiende"}, 400)
         self.close_connection = True
         self._json({"error": "no existe"}, 404)
 

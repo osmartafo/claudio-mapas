@@ -301,6 +301,11 @@ def _json_de(texto):
 
 def _llamar(cliente, sistema, contenido, max_tokens, buscar=False, busquedas=None):
     """Pide JSON a la IA, con un segundo intento si no llega. Lo usan los cortos de ficción y /auditar."""
+    if not buscar:  # con la Mac del dueño conectada, escribe su sesión de Claude; si no puede, sigue la API
+        from . import taller
+        datos = _json_de(taller.escribir(sistema, contenido + "\n\nResponde DIRECTO con el JSON, sin explicaciones antes ni después.") or "")
+        if datos:
+            return datos
     ultimo = None
     for intento in range(2):
         tope = max_tokens if not intento else min(32000, int(max_tokens * 2))

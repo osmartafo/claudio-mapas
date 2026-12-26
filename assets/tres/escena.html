@@ -15,12 +15,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { crearPersonaje, tonoTarjetas } from './caricatura.js';
+import { crearVida, celular } from './vida.js';
 
 // Escena 3D estilo caricatura: sombreado en bandas, contorno negro, colores planos.
 // window.preparar(def, ancho, alto) arma la escena; window.cuadro(u) la dibuja en el instante u (0..1) y devuelve un JPEG.
 const R = THREE.MathUtils.degToRad;
 let renderer, efecto, escena, camara, def, objetos = {}, base = {}, sprites = [], flechas = [];
-let cine = true, compositor = null, bokeh = null, grano = null;
+let cine = true, compositor = null, bokeh = null, grano = null, vida = null;
 
 // materiales de cine: cada objeto puede decir de qué está hecho
 const MATERIALES = {
@@ -100,7 +101,7 @@ function geometria(o) {
     case 'caja': return new THREE.BoxGeometry(t[0], t[1], t[2]);
     case 'cilindro': return new THREE.CylinderGeometry(o.radio_arriba ?? o.radio ?? 0.5, o.radio ?? 0.5, o.alto || 1, o.lados || 28);
     case 'cono': return new THREE.ConeGeometry(o.radio || 0.5, o.alto || 1, o.lados || 28);
-    case 'esfera': return new THREE.SphereGeometry(o.radio || 0.5, 32, 20);
+    case 'esfera': { const g = new THREE.SphereGeometry(o.radio || 0.5, 32, 20); if (Array.isArray(o.aplastar)) g.scale(...o.aplastar.map(v => Math.max(0.05, +v || 1))); return g; }  // aplastar [x,y,z]: bolsa, cojín, piedra
     case 'toro': case 'anillo': return new THREE.TorusGeometry(o.radio || 1, o.grosor || 0.15, 14, 48);
     case 'capsula': return new THREE.CapsuleGeometry(o.radio || 0.3, o.alto || 1, 8, 20);
     case 'cuna': { const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 3); g.scale(t[0], t[1], t[2]); return g; }
@@ -314,7 +315,7 @@ function cuarto(o) {
     for (const x of [-0.5, 0, 0.5]) m.add(pieza(new THREE.BoxGeometry(0.05, 1.25, 0.05), new THREE.MeshStandardMaterial({ color: '#2A2830' }), x, 0.6, 0.03));
     for (const y of [0, 0.6, 1.2]) m.add(pieza(new THREE.BoxGeometry(1.05, 0.05, 0.05), new THREE.MeshStandardMaterial({ color: '#2A2830' }), 0, y, 0.03));
     const l = new THREE.SpotLight(luna, ve.fuerza ?? 3.5, 9, Math.PI / 5, 0.6, 1.2); l.position.set(0, 0.8, 0.8); l.castShadow = true; l.shadow.mapSize.set(ve.fuerza ? 1536 : 512, ve.fuerza ? 1536 : 512); if (ve.fuerza) { l.shadow.bias = -0.0012; l.shadow.normalBias = 0.03; l.shadow.radius = 4; }
-    const blanco = new THREE.Object3D(); blanco.position.set(0, -1.0, 2.5); m.add(blanco); l.target = blanco; m.add(l);
+    const blanco = new THREE.Object3D(); blanco.position.set(0, -1.0, 2.5); m.add(blanco); l.target = blanco; m.add(l); l.userData.luna = true;
   }
   return g;
 }
@@ -404,7 +405,7 @@ AMBIENTES.ausencia = { env: 0.03, fondo: '#070A11', suelo: '#12151C', sol: 0x8FA
 function encender(mod, o) {
   const caja = new THREE.Box3().setFromObject(mod), y0 = caja.min.y + (caja.max.y - caja.min.y) * (o.brilla.desde ?? 0.55);
   mod.traverse(n => { if (n.isMesh) n.material = [].concat(n.material).map(m0 => {
-    const m = m0.clone(); m.emissive = new THREE.Color(o.brilla.color || '#FFB060'); m.emissiveMap = m.map; m.emissiveIntensity = o.brilla.fuerza ?? 1.2;
+    const m = m0.clone(); m.emissive = new THREE.Color(o.brilla.color || '#FFB060'); m.emissiveMap = m.map; m.emissiveIntensity = o.brilla.fuerza ?? 1.2; m.userData.brilla = true;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.yLuz = { value: y0 };
       sh.vertexShader = 'varying float vAlto;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vAlto = (modelMatrix * vec4(transformed, 1.0)).y;');
@@ -494,11 +495,15 @@ window.preparar = async (d, ancho, alto) => {
         continue;
       } catch (err) { console.log('modelo no cargó', o.archivo, err); }
     }
-    const especial = { personaje, cuarto, serie_luces: serieLuces, foco, bokeh: bokehFondo, vagon }[o.forma];
+    const especial = { personaje, celular, cuarto, serie_luces: serieLuces, foco, bokeh: bokehFondo, vagon }[o.forma];
     if (especial) {
       const g = especial(o);
       g.position.set(...(o.pos || [0, 0, 0]));
       const r = o.rot || [0, 0, 0]; g.rotation.set(R(r[0]), R(r[1]), R(r[2]));
+      if (o.sobre && objetos[o.sobre]) {  // se posa en la superficie real de otro objeto
+        escena.updateMatrixWorld(true); const hit = new THREE.Raycaster(new THREE.Vector3(g.position.x, 20, g.position.z), new THREE.Vector3(0, -1, 0)).intersectObject(objetos[o.sobre], true)[0];
+        if (hit) g.position.y += hit.point.y;
+      }
       objetos[o.id || ('x' + Math.random())] = g;
       base[o.id] = { pos: g.position.clone(), rot: g.rotation.clone(), escala: 1, color: null, malla: null, cabeza: g.userData.cabeza, cabRot: g.userData.cabeza ? g.userData.cabeza.rotation.clone() : null, partes: g.userData.partes || null };
       (o.padre && objetos[o.padre] ? objetos[o.padre] : escena).add(g);
@@ -554,6 +559,7 @@ window.preparar = async (d, ancho, alto) => {
     if (amb) { grano.uniforms.grano.value = amb.grano; grano.uniforms.vineta.value = amb.vineta; grano.uniforms.tinte.value.set(...amb.tinte); }
     compositor.addPass(new OutputPass());
   }
+  vida = (d.actos || []).length ? crearVida({ escena, objetos, base, luces, def, renderer, camara, grado: grano, ambientes: AMBIENTES }) : null;
   for (const e of d.etiquetas || []) {
     const s = texto(e.texto, e.color || '#111111', e.fondo || '#ffffff');
     s.position.set(...e.en); escena.add(s); sprites.push({ s, e });
@@ -613,7 +619,8 @@ function tomaAuto(plano, d) {
     const otro = id2 && infoPersonaje(id2);
     mira = otro ? otro.cab.clone().add(new THREE.Vector3(0, -0.2, 0)) : pos.clone().add(P.frente.clone().multiplyScalar(3)).add(new THREE.Vector3(0, -0.25, 0));
   } else if (tipo === 'nuca' && P) {
-    pos = P.cab.clone().sub(P.frente.clone().multiplyScalar(1.1)); pos.y = P.cab.y + 0.15;
+    // una cabeza de caricatura es grande: de cerca tapa todo, así que la cámara se aleja y se hace a un lado
+    pos = P.cab.clone().sub(P.frente.clone().multiplyScalar(toons.length ? 1.75 : 1.1)); if (toons.length) pos.add(lado(P.frente).multiplyScalar(0.55)); pos.y = P.cab.y + 0.15;
     mira = P.cab.clone().add(P.frente.clone().multiplyScalar(2.5)); mira.y = P.pecho.y;
   } else if (tipo === 'detalle' && id && cajaDe(id)) {
     const c = cajaDe(id), centro = c.getCenter(new THREE.Vector3()), t = c.getSize(new THREE.Vector3());
@@ -723,9 +730,10 @@ function camaraEn(u) {
     p.lerp(m0, 0.14 * suave(u)); p.y += 0.06 * u;
   }
   // vaivén leve para que la toma nunca quede quieta
-  p.x += Math.sin(u * Math.PI * 2) * 0.08 * vv; p.y += Math.cos(u * Math.PI * 2) * 0.05 * vv;
+  if (!vida) p.x += Math.sin(u * Math.PI * 2) * 0.08 * vv; if (!vida) p.y += Math.cos(u * Math.PI * 2) * 0.05 * vv;
   camara.position.copy(p); camara.lookAt(m);
-  if (bokeh) bokeh.uniforms.focus.value = p.distanceTo(m);
+  const seg = (def._dur || 4) * u; if (vida) vida.pulso(seg, camara, def.pulso ?? 1);
+  if (bokeh) bokeh.uniforms.focus.value = (vida && vida.foco(seg)) || p.distanceTo(m);
 }
 
 window.cuadro = (u) => {
@@ -762,6 +770,7 @@ window.cuadro = (u) => {
     for (const an of def.animar || []) if (an.id === L.id && an.apagar && u >= (an.t0 ?? 0)) k *= Math.max(0, 1 - (u - (an.t0 ?? 0)) / 0.06);
     L.luz.intensity = L.base * k; L.malla.visible = k > 0.08;
   }
+  if (vida) vida.cuadro((def._dur || 4) * u);
   // vida: los personajes respiran, mueven la cabeza y, cuando hablan, asienten y gesticulan; nadie se queda congelado
   const seg = (def._dur || 4) * u;
   for (const id in base) {

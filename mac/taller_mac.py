@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""Taller de STORY en la Mac: pregunta a Railway si hay escenas, las dibuja en Blender y las regresa.
+
+  python3 mac/taller_mac.py --conectar   guarda la dirección y la clave (la clave queda en el Llavero de macOS)
+  python3 mac/taller_mac.py              se queda trabajando; se detiene con Control C
+  python3 mac/taller_mac.py --probar     revisa que Blender, ffmpeg y la conexión estén bien
+
+Solo usa lo que ya trae Python. La Mac siempre es la que llama; nadie puede entrar a ella por aquí. De Railway solo recibe datos
+(medidas, colores y modelos 3D), nunca instrucciones que se ejecuten.
+"""
+import getpass, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+CASA = os.path.expanduser("~/Library/Application Support/STORY Taller")
+CONFIG, MODELOS = os.path.join(CASA, "config.json"), os.path.join(CASA, "modelos")
+LLAVERO = "story-taller"
+# acabado de cine: resplandor en las luces, viñeta y grano. Se mezcla en RGB: en YUV la mezcla pinta todo de morado
+ACABADO = ("format=gbrp,split[a][b];[b]curves=all='0/0 0.62/0 1/1',gblur=sigma=16[g];[a][g]blend=all_mode=screen:all_opacity=0.35,"
+           "vignette=PI/5.2,noise=alls=5:allf=t,format=yuv420p")
+
+
+class SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):  # la clave no se manda a ningún otro sitio
+        return None
+
+
+_abrir = urllib.request.build_opener(SinRedireccion).open
+
+
+def revisar_direccion(url):
+    p = urllib.parse.urlparse(url if "://" in url else "https://" + url)
+    if p.scheme != "https" and p.hostname not in ("127.0.0.1", "localhost"):
+        raise ValueError("La dirección tiene que empezar con https")
+    if not p.hostname or p.username:
+        raise ValueError("Esa dirección no se entiende")
+    return f"{p.scheme}://{p.netloc}"
+
+
+def clave():
+    if os.environ.get("STORY_TALLER_CLAVE"):
+        return os.environ["STORY_TALLER_CLAVE"]
+    r = subprocess.run(["security", "find-generic-password", "-s", LLAVERO, "-w"], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def direccion():
+    if os.environ.get("STORY_TALLER_URL"):
+        return revisar_direccion(os.environ["STORY_TALLER_URL"])
+    with open(CONFIG, encoding="utf-8") as f:
+        return revisar_direccion(json.load(f)["url"])
+
+
+def blender():
+    for r in (os.environ.get("STORY_BLENDER"), "/Applications/Blender.app/Contents/MacOS/Blender", os.path.expanduser("~/Applications/Blender.app/Contents/MacOS/Blender"), shutil.which("blender")):
+        if r and os.path.exists(r):
+            return r
+
+
+def ffmpeg():
+    for r in (shutil.which("ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", os.path.expanduser("~/.local/bin/ffmpeg")):
+        if r and os.path.exists(r):
+            return r
+
+
+class Taller:
+    def __init__(self, url, llave):
+        self.url, self.llave = url, llave
+
+    def pedir(self, metodo, ruta, datos=None, archivo=None, limite=60):
+        cab = {"X-Taller": self.llave, "X-Equipo": "Mac"}
+        if archivo:
+            datos = open(archivo, "rb")
+            cab["Content-Length"], cab["Content-Type"] = str(os.path.getsize(archivo)), "video/mp4"
+        elif datos is not None:
+            datos = json.dumps(datos).encode()
+        try:
+            return _abrir(urllib.request.Request(self.url + "/taller/" + ruta, data=datos, headers=cab, method=metodo), timeout=limite)
+        finally:
+            if archivo:
+                datos.close()
+
+    def json(self, *a, **k):
+        with self.pedir(*a, **k) as r:
+            return json.load(r)
+
+    def modelo(self, nombre):
+        if not re.fullmatch(r"[0-9a-f]{32}\.glb", nombre):
+            raise ValueError("nombre de modelo raro")
+        ruta = os.path.join(MODELOS, nombre)
+        if not os.path.exists(ruta):
+            os.makedirs(MODELOS, exist_ok=True)
+            with self.pedir("GET", "modelo/" + nombre, limite=180) as r, open(ruta + ".tmp", "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            with open(ruta + ".tmp", "rb") as f:
+                if f.read(4) != b"glTF":
+                    raise ValueError("el modelo llegó dañado")
+            os.replace(ruta + ".tmp", ruta)
+
+    def hacer(self, t):
+        ident = t["id"]
+        if not re.fullmatch(r"[0-9a-f]{24}", ident) or not 1 <= int(t["cuadros"]) <= 1200 or not 1 <= int(t["fps"]) <= 60 or not (64 <= int(t["ancho"]) <= 2160 and 64 <= int(t["alto"]) <= 3840):
+            raise ValueError("el trabajo trae números raros")
+        tmp, proc, sigue = tempfile.mkdtemp(prefix="story-"), None, threading.Event()
+        hechos = {"n": 0}
+
+        def latido():
+            while not sigue.wait(10):
+                try:
+                    if not self.json("POST", "avance/" + ident, {"hechos": hechos["n"]}, limite=20).get("sigue"):
+                        hechos["cancelado"] = True
+                        if proc:
+                            proc.kill()
+                        return
+                except (OSError, ValueError):
+                    pass  # un corte breve de internet no tira la escena
+        threading.Thread(target=latido, daemon=True).start()
+        try:
+            for o in t["escena"].get("objetos") or []:
+                if o.get("archivo"):
+                    self.modelo(os.path.basename(o["archivo"]))
+            receta = os.path.join(tmp, "trabajo.json")
+            with open(receta, "w", encoding="utf-8") as f:
+                json.dump(dict(t, modelos=MODELOS, muestras=int(os.environ.get("STORY_TALLER_MUESTRAS", "16"))), f)
+            proc = subprocess.Popen([blender(), "-b", "--factory-startup", "--disable-autoexec", "--offline-mode", "--python-exit-code", "1", "--python",
+                                     os.path.join(AQUI, "escena_blender.py"), "--", receta, os.path.join(tmp, "c")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            cola = []
+            for linea in proc.stdout:
+                m = re.match(r"CUADRO (\d+)/", linea)
+                if m:
+                    hechos["n"] = int(m.group(1))
+                elif linea.strip():
+                    cola = (cola + [linea.strip()])[-12:]
+            if proc.wait() != 0:
+                if hechos.get("cancelado"):
+                    return "cancelada"
+                raise RuntimeError("Blender: " + " | ".join(cola)[-400:])
+            video = os.path.join(tmp, "v.mp4")
+            subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-framerate", str(t["fps"]), "-start_number", "0", "-i", os.path.join(tmp, "c", "c%05d.jpg"), "-vf", ACABADO,
+                            "-c:v", "libx264", "-preset", "medium", "-crf", "15", video], check=True, capture_output=True)
+            sigue.set()  # la subida cuenta como avance: aquí ya no se late para no competir con ella
+            self.json("PUT", "resultado/" + ident, archivo=video, limite=600)
+            return "lista"
+        finally:
+            sigue.set()
+            if proc and proc.poll() is None:
+                proc.kill()
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def trabajar(self, una_vez=False):
+        espera = 3
+        while True:
+            t = None
+            try:
+                t = self.json("GET", "trabajo", limite=60)
+                espera = 3
+                if t:
+                    ini = time.time()
+                    print(time.strftime("%H:%M"), f"dibujando una escena de {t['cuadros']} cuadros", flush=True)
+                    print(time.strftime("%H:%M"), "escena", self.hacer(t), f"en {time.time() - ini:.0f} s", flush=True)
+            except urllib.error.HTTPError as err:
+                if err.code == 404 and not t:
+                    print("Railway no reconoce la clave o el taller no está activado allá. Vuelvo a intentar en un minuto.", flush=True)
+                    espera = 60
+                else:
+                    print("Railway contestó", err.code, flush=True)
+                    self.avisar(t, f"respuesta {err.code}")
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as err:
+                if t:
+                    print("La escena falló:", str(err)[:300], flush=True)
+                    self.avisar(t, str(err))
+                else:
+                    print("Sin conexión; vuelvo a intentar", flush=True)
+                    espera = min(60, espera * 2)
+            if una_vez and t:
+                return
+            time.sleep(0.2 if t else espera if espera > 3 else 1)
+
+    def avisar(self, t, por):
+        if t and t.get("id"):
+            try:
+                self.json("POST", "falla/" + str(t["id"]), {"por": por[:300]}, limite=20)
+            except (OSError, ValueError):
+                pass
+
+
+def conectar():
+    url = revisar_direccion(input("Dirección del bot en Railway: ").strip())
+    llave = getpass.getpass("Clave del taller (no se ve al pegarla): ").strip()
+    if len(llave) < 24:
+        sys.exit("La clave es muy corta.")
+    os.makedirs(CASA, exist_ok=True)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump({"url": url}, f)
+    # por la entrada estándar: así la clave no aparece en la lista de procesos
+    orden = f'add-generic-password -U -a story -s {LLAVERO} -w "{llave}"\n' if re.fullmatch(r"[\w-]+", llave) else sys.exit("La clave trae caracteres que no van.")
+    subprocess.run(["security", "-i"], input=orden, text=True, check=True, capture_output=True)
+    print("Listo, quedó guardada.")
+
+
+def main():
+    if "--conectar" in sys.argv:
+        return conectar()
+    if not blender() or not ffmpeg():
+        sys.exit("Falta Blender." if not blender() else "Falta ffmpeg.")
+    try:
+        t = Taller(direccion(), clave())
+    except (OSError, KeyError, ValueError) as err:
+        sys.exit(f"Todavía no está conectado ({err}). Corre primero: python3 mac/taller_mac.py --conectar")
+    if "--probar" in sys.argv:
+        with _abrir(t.url + "/salud", timeout=30) as r:
+            print("Railway contesta" if json.load(r).get("vivo") else "Railway contesta raro")
+        return print("Blender:", blender(), "\nffmpeg:", ffmpeg(), "\nClave guardada:", "sí" if t.llave else "no")
+    # mientras el taller esté abierto la Mac no se duerme sola (la pantalla sí se puede apagar)
+    subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    print("Taller abierto. Déjalo así; se cierra con Control C.", flush=True)
+    try:
+        t.trabajar()
+    except KeyboardInterrupt:
+        print("\nTaller cerrado.")
+
+
+if __name__ == "__main__":
+    main()

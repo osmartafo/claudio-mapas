@@ -69,21 +69,18 @@ def ajuste_luz(rutas):
 def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
     """Una escena completa. Primero dibuja tres cuadros sueltos y revisa la luz: si sale quemada o negra se corrige ahí,
     con tres cuadros gastados en vez de la toma entera. Esos tres ya no se vuelven a dibujar."""
-    from . import motores
     n = cuadros_de(seg, fps)
-    motor = modelo.get("motor") in motores.PAGINAS
-    if motor:
-        modelo = motores.para_dibujar(modelo, seg, fps)
+    modelo = dict(modelo, _dur=modelo.get("_dur") or round(seg, 3))
     pag = nav.new_page(viewport={"width": ancho, "height": alto})
     try:
         pag.set_default_timeout(60000)
-        pag.goto(_url(motores.pagina(modelo)))
-        pag.wait_for_function("window.listo === true", timeout=60000 if motor else 30000)
+        pag.goto(_url())
+        pag.wait_for_function("window.listo === true", timeout=30000)
 
         def preparar():
             # evaluate no tiene tiempo límite propio: una promesa que nunca se resuelve dejaría el hilo colgado
             pag.evaluate(f"([d, w, h]) => Promise.race([window.preparar(d, w, h), new Promise((_, no) => "
-                         f"setTimeout(() => no(new Error('preparar trabado')), {CUADRO_MS * (9 if motor else 3)}))])", [modelo, ancho, alto])
+                         f"setTimeout(() => no(new Error('preparar trabado')), {CUADRO_MS * 3}))])", [modelo, ancho, alto])
 
         def cuadro(i):
             datos = pag.evaluate(f"u => Promise.race([window.cuadro(u), new Promise((_, no) => "
@@ -95,7 +92,7 @@ def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
 
         preparar()
         listos = set()
-        if not motor and not modelo.get("_reexpuesta"):  # los motores y los lugares de amor ya traen su luz probada
+        if not modelo.get("_reexpuesta"):  # los lugares de amor ya traen su luz probada
             for _ in range(4):
                 listos = {0, n // 2, n - 1}
                 k = ajuste_luz([cuadro(i) for i in sorted(listos)])
@@ -190,12 +187,10 @@ def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
     import multiprocessing as mp
     n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
     lotes = [[] for _ in range(n)]
-    from .motores import peso
-    costo = lambda tr: tr[1] * peso(tr[0])  # los mundos completos tardan más por cuadro: así ningún navegador se queda con todos
-    for tr in sorted(trabajos, key=lambda x: -costo(x)):
-        min(lotes, key=lambda l: sum(costo(x) for x in l)).append(tr)
+    for tr in sorted(trabajos, key=lambda x: -x[1]):
+        min(lotes, key=lambda l: sum(x[1] for x in l)).append(tr)
     total = sum(cuadros_de(seg, fps) for _, seg, _ in trabajos) or 1
-    pesado = max(sum(costo(x) for x in l) for l in lotes) * fps
+    pesado = max(sum(x[1] for x in l) for l in lotes) * fps
     limite = float(os.environ.get("STORY_3D_LIMITE") or 0) or 180 + 3.0 * pesado
 
     def avance():

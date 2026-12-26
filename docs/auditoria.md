@@ -490,3 +490,6 @@ quitar el `@unittest.expectedFailure` de esa prueba.
   reintenta una vez a los 15 minutos con lo ya pagado. Si el bot se reinicia antes de publicar, retoma el video solo.
 - **Gasto** (`story/gasto.py`): cuenta aproximada de Claude y de letras de voz por mes. Curiosidades busca 2 veces en vez de 3.
 - **Pendiente:** terror sigue con muñecos y figuras simples.
+
+**Actualización (26 de diciembre de 2026):** los tres motores de arriba (`story/motores.py`, `assets/motores/`, `STORY_MUNDOS_MAX`) se quitaron:
+eran escenas copiadas de las referencias. Quedó solo la técnica, en `assets/tres/vida.js`, con escenas propias.

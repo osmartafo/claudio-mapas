@@ -13,8 +13,15 @@ import json, os, re, unicodedata
 
 import anthropic
 
-from . import motores
+from . import actos
 from .guionista import _llamar
+
+HISTORIA = """LO QUE HACE QUE SEA UNA HISTORIA Y NO UNA LISTA
+- Se puede contar en una frase a un amigo: alguien quería algo, hizo algo que no debía, y ahora le toca pagarlo.
+- Cada línea pasa por culpa de la anterior: pero, por eso, entonces, hasta que. Si entre dos cabe "y luego", la segunda sobra.
+- Suena a alguien que te lo cuenta en persona. Frases completas, unas largas (hasta 18 palabras) y otras de tres. Si todas son
+  cortitas suena a telégrafo; si suena a poema, dilo hablando.
+- Todo cuadra: horas, dinero, quién sabía qué y cómo se enteró. Léelo como un desconocido que lo oye una vez y arregla lo que no se entienda."""
 
 LEYES = """LAS TRES LEYES DEL MÉTODO (Zepfilms)
 1. Sin personaje no hay conflicto y sin conflicto no hay historia. Alguien quiere algo, actúa y choca.
@@ -23,21 +30,22 @@ LEYES = """LAS TRES LEYES DEL MÉTODO (Zepfilms)
 Además: plantar y cosechar (todo detalle raro del inicio se paga al final), subtexto en el diálogo (la gente no dice
 lo que siente, lo rodea), y cortar todo lo que no empuje la historia."""
 
-ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, leyendas urbanas mexicanas en primera persona)
-- Línea 1, gancho en 3 segundos: una REGLA heredada o una ANOMALÍA concreta, dicha con un objeto y un lugar propios de esta
+ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, historias mexicanas en primera persona)
+- Línea 1, gancho en 3 segundos: lo que quien cuenta le hizo a alguien, dicho tal cual, con un objeto y un lugar propios de esta
   historia. Nunca reutilices frases de otros cortos ni de este prompt.
-- Contexto en dos frases: la regla exacta y cuánto tiempo se cumplió. Remata con "Hasta anoche."
+- Contexto en dos frases: qué pasó con esa persona y qué mentira se contó desde entonces.
 - Lugar real de México y hora de madrugada que avanza (1:57, 2:00, 2:04 a.m.). Lo cotidiano vuelto amenaza:
   un puesto de tacos, un cuarto con papel tapiz de flores, una tiendita, un microbús, la azotea, el zaguán.
 - Llega la anomalía con 2 o 3 DETALLES SENSORIALES que no cuadran (el pelo mojado, descalzo, un billete de 1985,
   una voz idéntica a la tuya). Esos detalles se plantan y se cosechan en el giro.
-- El protagonista ROMPE la regla por bondad, costumbre o curiosidad. Es su decisión y le cuesta.
+- El protagonista tiene una oportunidad de decir la verdad y MIENTE otra vez. Por eso sube el miedo. Lo que regresa sabe lo que hizo.
 - Diálogos cortos y raros del otro personaje (entre 3 y 8 palabras), con doble sentido.
 - Escalada física: las luces se apagan una por una hacia mí, tocan tres veces desde adentro, algo respira.
-- Revelación por un CELULAR: una llamada o una nota de voz de un familiar que explica a medias el pasado
-  (una deuda, una desaparición). Nunca se explica todo.
+- Revelación: lo peor no es lo que aparece, es lo que quien cuenta se había callado. Puede salir en una llamada con alguien
+  que todavía le cree. Nunca se explica lo sobrenatural.
 - Golpe final: una frase de 3 a 7 palabras que voltea todo y corta en seco, escrita para esta historia.
-- Narrador en primera persona, pasado simple, frases de 2 a 7 palabras, ritmo de respiración contenida.
+- Narrador en primera persona, pasado simple, como quien lo cuenta al día siguiente y todavía no se lo cree. Frases completas que se
+  acortan solo cuando sube el miedo.
 - Opcional al final una pregunta al público con dos opciones (¿Tú qué harías? Abrir la puerta / Dejarla cerrada)."""
 
 DOPAMINA_FICCION = """ESTRUCTURA DOPAMÍNICA (manda sobre todo lo demás: nadie debe deslizar al siguiente video)
@@ -59,6 +67,8 @@ PASO_FICCION = """Eres guionista de cortometrajes animados verticales para un ca
 Escribes un corto de GENERO a partir de la idea que te dan. Si la idea es vaga, elige la premisa más fuerte.
 
 {leyes}
+
+{historia}
 
 {estructura}
 
@@ -100,7 +110,8 @@ Revisa en este orden y corrige:
 4. Plantar y cosechar: cada detalle raro se paga; ninguno queda suelto ni se explica de más.
 5. Diálogo con subtexto, fiel a cada personaje, español de México natural.
 6. Lo que no se ve no existe: nada de pensamientos explicados.
-7. Golpe final corto y que reencuadre todo.
+7. Que no suene a telégrafo: une las frases sueltas con pero, por eso, hasta que. Que un desconocido lo entienda a la primera.
+   Golpe final corto y que reencuadre todo.
 8. Largo total: de 140 a 200 palabras.
 9. Estructura dopamínica: gancho que abre un bucle en 2 segundos, una micro recompensa cada 2 o 3 líneas, bucles
    anidados, lo más fuerte al final. Marca la línea exacta donde el espectador se iría y arréglala.
@@ -157,16 +168,17 @@ ESCENA
   "plano": "general | dos | medio:ID | primer:ID | detalle:ID | hombro:ID_DE_ESPALDAS:ID_DE_FRENTE | pov:ID[:ID_AL_QUE_MIRA] | nuca:ID",
   "ocultar": ["ids que no deben salir en esta toma"], "extra": [objetos solo de esta toma],
   "animar": [{{"id": "", "t0": 0, "t1": 1, "girar": [0,40,0] | "mover": [x,y,z] | "mirar": [0,35,0] | "parpadeo": true | "apagar": true | "expresion": "llora"}}],
+  "actos": [{{"verbo": "suena", "id": "telefono", "t": 0.4}}],
   "hora": "2:00 a.m. (solo terror, cuando avanza)", "golpe": true (solo en los sustos),
   "pantalla": {{"tipo": "llamada", "nombre": "Tío Beto", "contador": true}} | {{"tipo": "chat", "nombre": "Mamá ❤",
      "mensajes": [{{"de": "yo", "texto": ""}}, {{"de": "ella", "nota_voz": true}}]}} | {{"tipo": "bloqueo", "nombre": "Mamá ❤", "texto": "Nota de voz (0:03)"}},
   "alerta": "texto corto de alerta (opcional, terror)"}}
 Una escena con "pantalla" puede ir sin set: se ve el celular sobre la última toma.
 
-ESCENA ESPECIAL (opcional, máximo 2 en todo el corto; lleva también su "set" por si no se puede dibujar)
-- "mensaje": "máximo 8 palabras": en un cuarto oscuro, un monitor se enciende y la frase se escribe sola. Úsala para la prueba o el
-  aviso que nadie debía mandar; pega más si es la revelación.
-- "mundo": un lugar completo donde pasa la historia. Lugares: MUNDOS_DISPONIBLES. Para abrir el corto o para llegar al lugar.
+LAS COSAS ACTÚAN ("actos", de 0 a 2 por escena, en al menos la mitad de las escenas)
+No basta con mover la cámara. "t" son segundos desde que empieza la escena; "id" es un objeto del set o de "extra".
+VERBOS_DISPONIBLES
+Úsalos para lo que la voz no dice: el teléfono que vibra solo, la silla que alguien recorre, el foco que falla.
 
 CÁMARA AUTOMÁTICA: NO escribas coordenadas de cámara. Elige el "plano" y el motor coloca la cámara a la distancia y altura
 correctas, con la cabeza completa y un movimiento suave.
@@ -197,8 +209,8 @@ Responde SOLO con JSON {{"sets": {{...}}, "escenas": [...]}}
 """
 
 def _plantilla(texto, genero):
-    return texto.format(leyes=LEYES, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION)\
-        .replace("GENERO", genero.upper()).replace("MUNDOS_DISPONIBLES", motores.menu())
+    return texto.format(leyes=LEYES, historia=HISTORIA, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION)\
+        .replace("GENERO", genero.upper()).replace("VERBOS_DISPONIBLES", actos.menu())
 
 
 def _id(texto):
@@ -276,9 +288,12 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
     if genero == "amor":
         from . import amor
         return amor.escribir(tema, cliente, _llamar, aviso)
+    from . import cerebros, humano
+    aviso("Buscando qué vale la pena contar")
+    contenido = cerebros.preparar(tema, "terror", cliente, _llamar) if genero == "terror" else None
     base, lineas = {}, []
     for intento in range(2):  # si la primera respuesta llega incompleta, se pide otra vez y más directa
-        pedido = f"Idea del corto: {tema}" + ("" if not intento else
+        pedido = f"Idea del corto: {tema}" + cerebros.ficha(contenido) + "\n\n" + humano.VOZ + ("" if not intento else
                  "\n\nIMPORTANTE: tu respuesta anterior llegó incompleta. Responde SOLO el JSON, con escaleta breve y "
                  "la lista \"lineas\" completa de 12 a 22 líneas.")
         try:
@@ -292,11 +307,14 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
     if len(lineas) < 4:
         raise ValueError("El guionista no devolvió el corto completo. Intenta de nuevo.")
     base["lineas"] = lineas
-    aviso("Auditando el guion con el método Zepfilms")
+    aviso("Los dos auditores leen el guion")
+    juicio = cerebros.auditar("\n".join(f"{l['quien']}: {l['texto']}" for l in lineas), cliente, _llamar)
+    juicio["ordenes"] = juicio["ordenes"] + humano.huellas("\n".join(l["texto"] for l in lineas))  # y que suene a persona
+    base["contenido"], base["cerebros"] = contenido, juicio
     try:
         aud = _llamar(cliente, _plantilla(PASO_AUDITORIA, genero), json.dumps(
             {k: base.get(k) for k in ("premisa", "personajes", "escaleta", "plantar_cosechar", "lineas", "resaltar", "cierre")},
-            ensure_ascii=False), 5000)
+            ensure_ascii=False) + ("\n\nLOS AUDITORES DE CONTENIDO PIDEN, y esto va primero:\n- " + "\n- ".join(juicio["ordenes"]) if juicio["ordenes"] else ""), 5000)
         aud.setdefault("personajes", base.get("personajes"))
         nuevas = _normalizar_lineas(aud)
         ids = {p["id"] for p in base.get("personajes") or []} | {"narrador"}
@@ -322,6 +340,10 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
     dire = _llamar(cliente, _plantilla(PASO_DIRECCION, genero),
                    f"{lista}\n\nPERSONAJES\n{json.dumps(base.get('personajes'), ensure_ascii=False)}\n\n"
                    f"LUGAR {base.get('lugar', '')}  HORA {base.get('hora_inicio', '')}\n\nLÍNEAS\n{numeradas}", 20000)
+    sets = dire.get("sets") if isinstance(dire.get("sets"), dict) else {}
+    for e in dire.get("escenas") or []:
+        if isinstance(e, dict) and e.get("actos"):
+            e["actos"] = actos.limpiar(e["actos"], ((sets.get(e.get("set")) or {}).get("objetos") or []) + (e.get("extra") or []))
     if len(dire.get("escenas") or []) < 4:
         raise ValueError("El director no armó suficientes escenas. Intenta de nuevo.")
     voces = {p["id"]: p.get("voz", "hombre_joven") for p in base.get("personajes") or []}

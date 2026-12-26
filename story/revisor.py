@@ -9,7 +9,7 @@ import difflib
 import re
 import unicodedata
 
-from . import anticopia, motores
+from . import actos, anticopia
 from .cifras import cifras_a_letras, letras_a_numeros, numeros_en, tiene_digitos
 
 PALABRAS = {"mapas": (125, 150), "curiosidades": (125, 150)}
@@ -356,9 +356,9 @@ def revisar_escenas(escenas, guion, modo="mapas", territorios=None, claves_geo=N
                 if cortado:
                     rep["reparado"].append(f"escena {i + 1}: {campo} recortado a {maximo} palabras")
                 e[campo] = valor
-        if modo == "curiosidades" and motores.modelo(e):
-            e["modelo"], e["tipo"] = motores.modelo(e), "3d"
-        elif e.get("tipo") == "3d" and not (isinstance(e.get("modelo"), dict) and e["modelo"].get("objetos")):
+        if e.get("tipo") == "3d" and isinstance(e.get("modelo"), dict) and e["modelo"].get("actos"):
+            e["modelo"]["actos"] = actos.limpiar(e["modelo"]["actos"], e["modelo"].get("objetos"))
+        if e.get("tipo") == "3d" and not (isinstance(e.get("modelo"), dict) and e["modelo"].get("objetos")):
             e["tipo"] = "ilustracion"
             e.setdefault("motivo", "libro")
             rep["reparado"].append(f"escena {i + 1}: 3D sin objetos, pasa a ilustración")

@@ -35,8 +35,16 @@ def voz_falsa(texto, ruta_mp3, ruta_palabras, **_):
     return ruta_mp3, ruta_palabras
 
 
+from story import cerebros  # noqa: E402
+
+
 def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busquedas=None):
     s = sistema[:400]
+    if s.startswith("Eres la sala de guionistas"):
+        return {"historias": [{"confesion": "prueba", "hace_mal": "prueba", "le_cuesta": "prueba", "notas": {k: 4 for k in cerebros.NOTAS}}]}
+    if s.startswith("Eres dos auditores"):
+        frase = contenido.split("\n")[1]
+        return {"pruebas": {k: frase for t in cerebros.PRUEBAS.values() for k in t}, "notas": {k: 4 for k in cerebros.NOTAS}, "ordenes": []}
     if s.startswith("AMOR STORY"):
         return json.loads(json.dumps(cargar("amor_muestras.json")[os.environ.get("PRUEBA_PAREJA", "mujer_y_hombre")]))
     if "cortometrajes" in s or "script doctor con el método de Zepfilms. Recibes un cortometraje" in s or "director de animación 3D de cortometrajes" in s:

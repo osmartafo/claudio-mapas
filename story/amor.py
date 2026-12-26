@@ -4,13 +4,11 @@ No hay muñecos. Lo que se ve son lugares armados con modelos 3D reales, elegido
 la cama, las dos tazas, la puerta, la banca. Cada lugar existe en dos momentos:
   antes  luz cálida de lámpara, y están las dos cosas (dos tazas, dos almohadas, dos cepillos)
   ahora  luz fría de luna, la lámpara apagada, y falta una
-La IA solo escribe las frases y elige lugar, toma y momento de una lista cerrada; la cámara, la luz y dónde va cada
-objeto están aquí, probados a ojo. Así ninguna historia puede salir con formas raras, y cuesta una sola llamada
-(dos si la primera no pasa la revisión en código).
+La IA escribe la historia y elige lugar, momento y qué pasa en cada toma de una lista cerrada; la cámara, la luz, el peso de
+las cosas y dónde va cada una están aquí, probados a ojo. Así ninguna historia puede salir con formas raras.
 """
 import copy, json, os, re, unicodedata
 
-from . import motores
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -55,7 +53,7 @@ LUGARES = {
         "objetos": [
             _cuarto([4.6, 2.7, 4.4], "#7A716A", "#5A4030", VENTANA),
             _m("cama", "cama", 2.1, [-0.1, 0, -1.05], 90, tinte=SABANA),
-            _m("almohada", "almohada_b", 0.66, [-0.36, 0, -1.62], 4, sobre="cama", tinte="#B9A99A", solo="antes"),
+            _m("almohada", "almohada_b", 0.6, [-0.40, -0.02, -1.36], 0, sobre="cama", tinte="#A08F84", inclina=[14, 6, 0], solo="antes"),
             _m("buro", "buro", 0.66, [1.0, 0, -1.75], 0),
             _m("reloj", "reloj", 0.14, [0.93, 0, -1.66], 8, sobre="buro"),
         ] + _lampara("lampara", "lampara", 0.42, [1.08, 0, -1.78], 0.56, sobre="buro"),
@@ -77,7 +75,7 @@ LUGARES = {
             _m("taza_b", "taza_b", 0.12, [0.13, 0, -0.5], 20, sobre="mesa", solo="antes"),
             _m("tetera", "tetera", 0.26, [0.22, 0, -0.86], 40, sobre="mesa"),
             _m("refri", "refri", 1.75, [1.75, 0, -1.8], -10, tinte="#9A968C"),
-        ] + _lampara("lampara", "lampara_c", 0.40, [-0.42, 0, -0.98], 0.5, sobre="mesa"),
+        ] + _lampara("lampara", "lampara_c", 0.40, [-0.42, 0, -0.98], 0.5, sobre="mesa", fuerza=1.5),
         "tomas": {
             "general": _t([0.35, 1.7, 2.6], [0.25, 1.55, 2.1], [0, 0.78, -0.8], lente=44),
             "tazas": _t([0.12, 1.24, 0.55], [0.06, 1.18, 0.38], [0.0, 0.70, -0.55], lente=42, foco=0.004),
@@ -182,43 +180,149 @@ LUGARES = {
         "tomas": {
             "general": _t([0.35, 1.55, 1.6], [0.28, 1.42, 1.2], [0, 0.84, -0.8], lente=40),
             "pastel": _t([0.2, 1.12, 0.2], [0.15, 1.06, 0.06], [0.03, 0.84, -0.66], lente=40, foco=0.004),
-            "anillo": _t([0.27, 0.93, -0.06], [0.25, 0.9, -0.12], [0.15, 0.79, -0.44], lente=36, foco=0.008),
+            "anillo": _t([0.3, 0.88, -0.06], [0.27, 0.84, -0.12], [0.15, 0.69, -0.45], lente=36, foco=0.006),
         },
     },
 }
 
-# lugares que dibujan los otros motores (story/motores.py): sin objetos propios, cada toma es un recorrido completo.
-# "momentos" dice cuándo se pueden usar: la bahía y el jardín son hermosos, así que solo existen en el recuerdo.
-LUGARES.update({
-    "mar": {"que_hay": "la playa a la que iban: el sol metiéndose en el mar, un velero, un faro", "momentos": ("antes",),
-            "mundos": {"horizonte": "horizonte", "velero": "velero", "faro": "faro"}},
-    "jardin": {"que_hay": "un jardín de noche con un cerezo en flor y un puente de madera", "momentos": ("antes",),
-               "mundos": {"cerezo": "cerezo", "puente": "puente"}},
-    "calle": {"que_hay": "la calle donde vivían, de noche, mojada, con papel picado", "momentos": ("antes", "ahora"),
-              "mundos": {"calle": "calle"}},
-    "mensaje": {"que_hay": "un monitor en un cuarto oscuro donde alguien escribe un mensaje que no va a mandar; pon la frase en \"mensaje\", "
-                           "máximo 8 palabras", "momentos": ("ahora",), "mundos": {"monitor": None}},
-})
-for _l in LUGARES.values():
-    _l.setdefault("tomas", _l.get("mundos"))
+# ---------------------------------------------------------------- lo que pasa en cada lugar
+# No basta con mover la cámara: en cada toma algo actúa. Cada acción es movimiento con peso, material que cede o luz que
+# cambia (assets/tres/vida.js), puesta sobre las cosas de ESTE lugar. La IA elige el nombre; los números están probados a ojo.
+def _va(que, toma, actos=(), momentos=("antes", "ahora"), **extra):
+    return dict({"que": que, "toma": toma, "actos": list(actos), "momentos": momentos}, **extra)
 
 
-# tomas que en "antes" no enseñan nada: ahí todavía no hay llaves en el piso ni maleta
-SOLO_AHORA = {("puerta", "llaves"), ("puerta", "maleta")}
+_SE_ACABA = lambda que, toma: _va(que, toma, momentos=("antes",), se_acaba=True)
+ACCIONES = {
+    "cama": {
+        "se_levanta": _va("alguien que no se ve se levanta: el hueco de su lado del colchón se borra despacio", "su_lado",
+                          [{"verbo": "hunde", "id": "cama", "punto": [-0.36, -0.95], "radio": 0.42, "hondo": 0.17, "sale": True, "t": 0.5}], luna=34.0),
+        "se_acuesta": _va("alguien que no se ve se acuesta: su lado del colchón se hunde", "su_lado",
+                          [{"verbo": "hunde", "id": "cama", "punto": [-0.36, -0.95], "radio": 0.42, "hondo": 0.17, "t": 0.6}], luna=34.0),
+        "suena_alarma": _va("el despertador de las 4:32 vibra sobre el buró", "reloj", [{"verbo": "suena", "id": "reloj", "t": 0.25}]),
+        "prende_lampara": _va("alguien prende la lámpara del buró y el cuarto oscuro se calienta", "lampara",
+                              [{"verbo": "prende", "id": "lampara_luz", "lampara": "lampara", "t": 0.7}], ("ahora",), lampara=True, luna=26.0),
+        "llega_mensaje": _va('un celular se ilumina solo en la cama a oscuras; pon el texto en "mensaje" (máximo 7 palabras) y el nombre en "de"', "celular",
+                             [{"verbo": "avisa", "id": "celular", "t": 0.5}], ("ahora",),
+                             con=[{"id": "celular", "forma": "celular", "pos": [0.16, 0.004, -0.72], "rot": [-90, 0, 14], "sobre": "cama"}], luna=9.0),
+        "pasa_coche": _va("un coche pasa afuera y su luz recorre la cama vacía", "general",
+                          [{"verbo": "faros", "de": [-2.15, 1.75, -0.4], "hacia": [2.4, -0.9, -0.5], "barre": [0.6, 0, -3.4], "t": 0.3, "dura": 2.6}], ("ahora",)),
+        "se_va_la_luz": _SE_ACABA("el recuerdo se apaga en la misma toma y su almohada ya no está", "general"),
+    },
+    "mesa": {
+        "humea": _va("sale vapor de la taza recién servida", "tazas", [{"verbo": "vapor", "id": "taza"}]),
+        "acerca_taza": _va("alguien que no se ve te acerca su taza, humeando", "tazas",
+                           [{"verbo": "desliza", "id": "taza_b", "hacia": [-0.13, 0, 0.13], "t": 0.6}, {"verbo": "vapor", "id": "taza"}], ("antes",)),
+        "se_enfria": _va("la taza deja de humear", "tazas", [{"verbo": "vapor", "id": "taza", "acaba": 2.6, "t": 0.2}], ("ahora",)),
+        "arrima_silla": _va("la silla de enfrente se recorre, como si alguien se parara", "silla_vacia",
+                            [{"verbo": "desliza", "id": "silla_c", "hacia": [0.3, 0, -0.12], "llega": True, "cabeceo": 4, "t": 0.5}], ("ahora",)),
+        "prende_lampara": _va("alguien prende la lámpara de la mesa a oscuras", "general",
+                              [{"verbo": "prende", "id": "lampara_luz", "lampara": "lampara", "t": 0.7}], ("ahora",), lampara=True, luna=26.0),
+        "se_va_la_luz": _SE_ACABA("el recuerdo se apaga y la segunda taza ya no está", "tazas"),
+    },
+    "bano": {
+        "sale_vapor": _va("el baño se llena de vapor de agua caliente", "espejo",
+                          [{"verbo": "vapor", "id": "mueble", "escala": 4.2, "fuerza": 0.24, "n": 44}]),
+        "sin_vapor": _va("el vapor se acaba: el agua se enfrió", "espejo",
+                         [{"verbo": "vapor", "id": "mueble", "escala": 4.2, "fuerza": 0.24, "n": 44, "acaba": 1.8, "t": 0.3}]),
+        "se_va_la_luz": _SE_ACABA("el recuerdo se apaga y en el vaso queda un solo cepillo", "cepillos"),
+    },
+    "sala": {
+        "gira_disco": _va("el disco gira", "tocadiscos", [{"verbo": "gira", "id": "tocadiscos", "parte": "polySurface88_plate"}]),
+        "se_para_disco": _va("el disco se va frenando hasta quedarse quieto", "tocadiscos",
+                             [{"verbo": "gira", "id": "tocadiscos", "parte": "polySurface88_plate", "para": True, "t": 0.5}]),
+        "se_sienta": _va("alguien que no se ve se sienta: el cojín del sillón se hunde", "sillon",
+                         [{"verbo": "hunde", "id": "sillon", "punto": [-0.4, -0.95], "radio": 0.3, "hondo": 0.17, "t": 0.6}]),
+        "se_para": _va("alguien se para del sillón y el cojín se recupera despacio", "sillon",
+                       [{"verbo": "hunde", "id": "sillon", "punto": [-0.4, -0.95], "radio": 0.3, "hondo": 0.17, "sale": True, "t": 0.5}]),
+        "pasa_coche": _va("un coche pasa afuera y su luz recorre la sala vacía", "general",
+                          [{"verbo": "faros", "de": [-2.35, 1.8, 0.2], "hacia": [2.6, -0.9, -0.9], "barre": [0.6, 0, -3.4], "t": 0.3, "dura": 2.6}], ("ahora",)),
+        "se_va_la_luz": _SE_ACABA("el recuerdo se apaga y la guitarra ya no está", "general"),
+    },
+    "puerta": {
+        "se_abre": _va("la puerta se abre y entra la luz del pasillo", "general", [{"verbo": "abre", "id": "puerta", "t": 0.5}]),
+        "se_cierra": _va("la puerta se cierra y se va la luz del pasillo", "general", [{"verbo": "abre", "id": "puerta", "cierra": True, "t": 0.5}]),
+        "caen_llaves": _va("unas llaves caen al piso y rebotan", "llaves", [{"verbo": "cae", "id": "llaves", "alto": 0.55, "de": [0.1, 0.05], "t": 0.35}], ("ahora",)),
+        "jalan_maleta": _va("la maleta se recorre sola hacia la puerta", "maleta",
+                            [{"verbo": "desliza", "id": "maleta", "hacia": [0.42, 0, -0.32], "t": 0.6, "dura": 1.5, "cabeceo": 3}], ("ahora",)),
+    },
+    "closet": {
+        "se_mecen": _va("las camisas se quedan meciéndose, como si alguien acabara de pasar la mano", "ganchos",
+                        [{"verbo": "mece", "id": f"camisa_{c}", "t": 0.3 + i * 0.12, "eje": [0.5, 0, 0.87], "grados": 9 - i} for i, c in enumerate("abcde")]),
+        "se_las_lleva": _va("alguien que no se ve descuelga sus camisas una por una", "general",
+                            [{"verbo": "seva", "id": f"camisa_{c}", "t": 0.4 + i * 0.55, "hacia": [0.5, -0.1, 1.5]} for i, c in enumerate("edc")], ("antes",)),
+    },
+    "banca": {
+        "llueve": _va("llueve sobre la banca vacía", "general", [{"verbo": "lluvia"}], ("ahora",)),
+        "parpadea_farol": _va("el farol parpadea y se apaga", "farol", [{"verbo": "parpadea", "id": "farol_luz", "lampara": "farol", "muere": True, "t": 0.6}], ("antes",)),
+        "se_va_la_luz": _SE_ACABA("el farol se apaga y la banca queda en neblina", "banca"),
+    },
+    "pastel": {
+        "cae_anillo": _va("el anillo cae sobre la mesa, rebota y se queda quieto", "anillo",
+                          [{"verbo": "cae", "id": "anillo", "alto": 0.09, "rebote": 0.45, "t": 0.4, "de": [0.02, 0.02]}]),
+        "acerca_copa": _va("alguien que no se ve te acerca su copa", "general", [{"verbo": "desliza", "id": "copa_b", "hacia": [-0.2, 0, 0.1], "t": 0.6}], ("antes",)),
+        "se_va_la_luz": _SE_ACABA("el recuerdo se apaga y la segunda copa ya no está", "general"),
+    },
+}
+LUGARES["cama"]["tomas"]["lampara"] = _t([0.55, 1.35, 1.25], [0.5, 1.28, 0.95], [0.62, 0.72, -1.6], lente=42)
+LUGARES["cama"]["tomas"]["celular"] = _t([0.3, 0.86, -0.4], [0.27, 0.81, -0.46], [0.15, 0.56, -0.73], lente=34, foco=0.005)
+
+
+# tomas que en "antes" no enseñan nada: ahí todavía no hay llaves en el piso, ni maleta, ni un celular que suene
+SOLO_AHORA = {("puerta", "llaves"), ("puerta", "maleta"), ("cama", "celular")}
 
 
 def _limpio(o):
     return {k: v for k, v in o.items() if k != "solo"}
 
 
-def escenario(lugar, momento):
-    """El set 3D de un lugar en "antes" o "ahora"."""
-    objs = [_limpio(copy.deepcopy(o)) for o in LUGARES[lugar]["objetos"] if o.get("solo", momento) == momento]
+def _aire(lugar, momento, objetos):
+    """Lo que se mueve siempre, aunque no pase nada: polvo en la luz, la lámpara que respira y la cortina."""
+    if lugar == "banca":
+        return []
+    actos = [{"verbo": "polvo", "color": "#FFD9A6" if momento == "antes" else "#A9C0F0", "fuerza": 0.34 if momento == "antes" else 0.22}]
+    if momento == "antes":
+        actos.append({"verbo": "respira", "id": "lampara_luz"})
+    c = next((o for o in objetos if o.get("forma") == "cuarto"), None)
+    if c and c.get("ventana"):
+        actos.append({"verbo": "cortina", "ventana": {"pos": [-c["tam"][0] / 2 + 0.03, 1.0, c["ventana"].get("x", -0.6)], "giro": 1.5708}})
+    return actos
+
+
+def escenario(lugar, momento, lampara=False, luna=95.0):
+    """El set 3D de un lugar en "antes" o "ahora". lampara=True: de noche, pero con la lámpara lista para prenderse."""
+    es_luz = lambda o: str(o.get("id", "")).startswith(("lampara", "farol"))
+    cuando = lambda o: "antes" if lampara and es_luz(o) else momento
+    objs = [_limpio(copy.deepcopy(o)) for o in LUGARES[lugar]["objetos"] if o.get("solo", cuando(o)) == cuando(o)]
     for o in objs:
         if o.get("forma") == "cuarto" and o.get("ventana"):  # de recuerdo casi no entra luna; ahora es lo único que alumbra
-            o["ventana"].update({"fuerza": 3.0, "brillo": 0.12} if momento == "antes" else {"fuerza": 95.0, "brillo": 0.9})
+            o["ventana"].update({"fuerza": 3.0, "brillo": 0.12} if momento == "antes" else {"fuerza": luna, "brillo": 0.9 if luna > 50 else 0.35})
     return {"ambiente": "recuerdo" if momento == "antes" else "ausencia", "personajes": "ninguno", "vaiven": 0.12, "_reexpuesta": True, **LUGARES[lugar].get("extra", {}),
-            "desenfoque_max": 0.012, "objetos": objs}
+            "desenfoque_max": 0.012, "objetos": objs, "actos": _aire(lugar, momento, objs)}
+
+
+def acciones_de(lugar, momento):
+    return {k: v for k, v in ACCIONES.get(lugar, {}).items() if momento in v["momentos"]}
+
+
+def actuar(lugar, momento, accion, mensaje="", de=""):
+    """Lo que agrega una acción a su escena: actos, cosas extra y, si el recuerdo se apaga, qué se quita y qué aparece."""
+    v = ACCIONES[lugar][accion]
+    extra = copy.deepcopy(v.get("con") or [])
+    hay = {o["id"] for o in LUGARES[lugar]["objetos"] if o.get("solo", momento) == momento or v.get("lampara")} | {o["id"] for o in extra}
+    actos = [a for a in copy.deepcopy(v["actos"]) if not a.get("id") or a["id"] in hay]  # solo sobre lo que está en ese momento
+    for a in actos:
+        if a["verbo"] == "avisa":
+            a.update(texto=mensaje, nombre=de or "Mensaje")
+    if v.get("se_acaba"):
+        es_luz = lambda o: str(o.get("id", "")).startswith(("lampara", "farol"))
+        suyas = [o for o in LUGARES[lugar]["objetos"] if o.get("solo") and not es_luz(o)]
+        luz = next(o["id"] for o in LUGARES[lugar]["objetos"] if o.get("forma") == "foco")
+        quedan = [_limpio(copy.deepcopy(o)) for o in suyas if o["solo"] == "ahora"]
+        actos.append({"verbo": "se_acaba", "luz": luz, "lampara": luz[:-4], "t": 1.1,
+                      "quita": [o["id"] for o in suyas if o["solo"] == "antes"], "pone": [o["id"] for o in quedan]})
+        extra += quedan
+    return actos, extra
 
 
 # ---------------------------------------------------------------- parejas y formas de contarlo
@@ -231,8 +335,8 @@ PAREJAS = {  # quien: (voz de "yo", voz de "ex", palabra que dice quién era el 
 FORMAS = {
     "una_voz": 'Una sola voz ("yo") que ya aceptó que se acabó. Todas las líneas son de "yo".',
     "dos_lados": 'Los dos cuentan la misma ruptura por separado, sin oírse. Se alternan "yo" y "ex", de 1 a 3 líneas seguidas cada uno. '
-                 'Lo que uno cree del otro resulta no ser cierto, y solo el espectador se entera.',
-    "ultima_linea": 'Todo lo cuenta "yo". Solo la ÚLTIMA línea es de "ex": un audio viejo, cotidiano y tierno, de cuando todavía estaban juntos.',
+                 'Cada uno cree que el otro le debe algo, y los dos tienen algo de razón. Que cueste decidir de qué lado estar.',
+    "ultima_linea": 'Todo lo cuenta "yo". Solo la ÚLTIMA línea es de "ex": un audio viejo de cuando todavía estaban juntos, que deja ver lo que "yo" hizo.',
 }
 _PISTAS = (  # la idea ya dice qué pareja es
     ("dos_mujeres", r"\bdos (?:mujeres|chavas|amigas|muchachas|novias|chicas)\b|\bsafic|\blesbian|\bella y su (?:ex ?)?novia\b|\blas dos\b"),
@@ -271,54 +375,74 @@ def elegir(tema):
 
 # ---------------------------------------------------------------- guion
 def _menu_lugares():
-    solo = lambda v: f' (solo "{v["momentos"][0]}")' if len(v.get("momentos") or "12") == 1 else ""
-    return "\n".join(f'- "{k}"{solo(v)}: {v["que_hay"]}. Tomas: {", ".join(t + (" (solo ahora)" if (k, t) in SOLO_AHORA else "") for t in v["tomas"])}'
-                     for k, v in LUGARES.items())
+    salida = []
+    for k, v in LUGARES.items():
+        salida.append(f'"{k}": {v["que_hay"]}\n  Tomas quietas: {", ".join(t + (" (solo ahora)" if (k, t) in SOLO_AHORA else "") for t in v["tomas"])}')
+        for n, x in ACCIONES[k].items():
+            salida.append(f'  * {n}{"" if len(x["momentos"]) == 2 else " (solo " + x["momentos"][0] + ")"}: {x["que"]}')
+    return "\n".join(salida)
 
 
+# lo que delata un texto escrito por máquina o copiado de una imagen de internet
 PROHIBIDAS = ("alma", "infinito", "destino", "eternidad", "eterno", "eterna", "mariposas", "corazon roto", "te amare por siempre", "para siempre jamas",
-              "universo", "cicatriz", "cicatrices", "abismo", "vacio en mi pecho", "pedazos", "te extrano", "me duele", "alma gemela", "sanar", "el tiempo lo cura")
+              "universo", "cicatriz", "cicatrices", "abismo", "vacio en mi pecho", "pedazos", "te extrano", "me duele", "alma gemela", "sanar", "el tiempo lo cura",
+              "a veces el amor", "el silencio", "el eco", "aprendi que", "entendi que", "me di cuenta de que", "hay personas que", "hay amores que")
 
-SISTEMA = """AMOR STORY. Escribes cortos verticales de amor que duele para un canal mexicano. Los cuenta alguien que YA TERMINÓ con su
-pareja. No salen personas: se oye la voz y se ven los lugares y las cosas que quedaron. Tienen que doler mucho y sentirse verdad.
+SISTEMA = """AMOR STORY. Escribes cortos de 55 a 70 segundos para un canal mexicano. Alguien que ya terminó con su pareja confiesa UNA cosa
+que hizo. No salen personas: se oye la voz y se ven las cosas de la casa moviéndose.
 
-CÓMO SE ESCRIBE
-- Frases simples, chiquitas, fáciles de entender. De 2 a 9 palabras cada una. Una idea por frase.
-- Como habla la gente en México. Cero poesía. Prohibido: alma, destino, infinito, eterno, universo, mariposas, cicatriz, pedazos, sanar,
-  "te extraño", "me duele", "el tiempo lo cura".
-- Nunca digas la emoción. Di el detalle chiquito que la prueba: qué hacía, qué dejó, qué sigues haciendo sin querer.
-- Cada detalle es de ESTA pareja y sorprende. Evita lo que ya dijo todo el mundo.
-- Antes y ahora pegados: la misma frase con una sola cosa distinta.
-- Nadie es el malo. Duele más si los dos se querían y aun así se acabó.
-- La pareja es la que se te indica. Si son dos hombres o dos mujeres es una pareja como cualquiera: el dolor es el del amor,
-  nunca su orientación ni la familia que no acepta. En las primeras cuatro líneas se nota si era "él" o "ella".
-- Todo original: ni letras de canciones, ni frases famosas, ni nada que suene a imagen de internet.
+QUÉ SE CUENTA
+Una confesión. Alguien QUERÍA algo, hizo algo que NO DEBÍA por conseguirlo o por no perderlo, y le costó algo que ya no se recupera.
+El contenido ya viene decidido: tu trabajo es contarlo sin suavizarlo. Quien habla no es la víctima ni pide perdón, y la otra persona
+tampoco es un santo. No lo conviertas en una sorpresa bonita ni en un objeto con significado.
+Los hechos se encadenan con "pero", "por eso", "entonces", "hasta que". Si entre dos líneas cabe "y luego", la segunda sobra.
+Lo que se calla sale al final y es un HECHO, no una conclusión. Revisa que sea lógico: horas, dinero, quién sabía qué y cómo se enteró.
 
-CÓMO ENGANCHA, SEGUNDO A SEGUNDO
-- Línea 1, hasta 9 palabras: algo raro y concreto que obliga a preguntar por qué. Ahí se planta EL OBJETO. Sin saludo ni contexto.
-- Cada 2 o 3 líneas, un dato nuevo que cambia lo que uno creía. Si se adivina, cámbialo.
-- A la mitad, un recuerdo bonito. Que dé gusto, para que lo que sigue pegue más.
-- Antes del golpe, una línea de una a tres palabras.
-- Última línea, de 3 a 9 palabras: regresa EL OBJETO y ahora significa otra cosa. Es la que rompe.
+CÓMO SUENA
+- Como un audio de WhatsApp a tu mejor amiga: español de México, con hilo. Frases completas, unas largas y otras cortas.
+  Mal: "Él se fue. Ya es agosto. Mi mano no se entera." Eso es telégrafo.
+  Bien: "Se fue en marzo y yo seguí haciendo lo mismo de siempre, como mensa."
+- Diálogos de verdad, con las palabras que esa persona usaría: "Le dije que...", "Y me contestó: ...". Mínimo dos.
+- Nada de frases para enmarcar, comparaciones bonitas ni moralejas. No expliques qué sentiste: di qué hiciste.
+- Cosas con nombre y número: el boiler, la renta, la combi, tres meses, cuatro treinta y dos.
+- La pareja es la que se te indica, y se nota en las primeras tres líneas. Si son dos hombres o dos mujeres, el conflicto es entre ellos
+  como en cualquier pareja, nunca su orientación.
 
-LA REFLEXIÓN (sale escrita al final, no se lee en voz alta)
-2 o 3 frases cortitas, de 14 a 32 palabras en total. Es lo que esa persona entendió. No aconseja ni consuela; dan ganas de mandársela a alguien.
+SEGUNDO A SEGUNDO
+- Línea 1: la confesión, tal cual, sin contexto ni saludo. Obliga a preguntar por qué.
+- Líneas 2 a 4: qué quería, con quién, y cómo se justificaba.
+- Mitad: lo repite o lo hace más grande. La otra persona se da cuenta o pregunta, y quien habla se zafa. Cada línea lo mete más hondo.
+- A tres cuartos: lo que le costó.
+- Final: lo que todavía no había admitido, dicho por un mensaje, por otra persona o por lo que hace hoy. No lo comentes. Corto.
+
+EL CIERRE ESCRITO ("reflexion", sale en pantalla, no se lee)
+Una o dos frases, de 6 a 18 palabras. Pone en palabras lo que se va a discutir, sin consejo ni consuelo.
 
 LO QUE SE VE
-Cada línea lleva lugar, toma y momento. "antes" es cálido y están las dos cosas. "ahora" es frío y falta una.
+Cada línea lleva "lugar", "momento" ("antes" cálido, "ahora" frío) y "accion" O "toma". Las acciones son cosas que se mueven solas, como si la
+persona estuviera y no la viéramos: úsalas cuando la imagen cuenta algo que la frase calla. Al menos una de cada tres líneas lleva acción,
+la primera y la última siempre, y ninguna se repite más de dos veces. La historia tiene que poder pasar en estos lugares:
 {lugares}
-- De 3 a 4 lugares por corto y máximo 4 líneas seguidas en el mismo. Que la imagen enseñe lo que la frase dice o su ausencia. Cambia de toma cada una o dos líneas.
-- Usa "antes" en los recuerdos y "ahora" en todo lo demás. Mínimo dos líneas de "antes". La última siempre es "ahora".
-- El objeto de la historia tiene que ser algo que sí está en esos lugares.
-- "mar", "jardin", "calle" y "mensaje" son especiales: máximo dos líneas en total entre los cuatro, donde más peguen.
-  El recuerdo bonito de la mitad, o el mensaje que no se manda justo antes del golpe. No son obligatorios.
-- No describas la imagen en el texto.
+De 3 a 5 lugares. Cuenta en "antes" lo que pasó cuando estaban juntos y en "ahora" lo demás. La última es "ahora".
 
-LARGO: de 16 a 24 líneas, de 95 a 150 palabras en total. Números con letra. Sin acotaciones.
+EJEMPLO DE NIVEL (no lo copies ni uses su idea)
+Le dijo a su novio que su mamá seguía enferma para que no aceptara un trabajo lejos. La señora se había curado en marzo. Él vendió su coche para
+las medicinas. Final: la mamá, sana, le pregunta por qué ese muchacho ya no viene. Y ella le contesta: no sé.
+
+LARGO: de 11 a 18 líneas, de 115 a 165 palabras. Números con letra. Sin acotaciones.
 
 Responde SOLO con JSON
-{{"titulo": "máx 55 caracteres, que intrigue", "descripcion": "1 o 2 frases y 3 hashtags", "objeto": "una palabra",
- "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "toma": "", "momento": "ahora", "mensaje": "solo si el lugar es mensaje"}}], "reflexion": ""}}"""
+{{"titulo": "máx 55 caracteres, la confesión", "descripcion": "1 o 2 frases y 3 hashtags", "objeto": "la cosa de la que se habla al principio y vuelve al final (celular, anillo, dinero)",
+ "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "momento": "ahora", "accion": "", "toma": "", "mensaje": "", "de": ""}}], "reflexion": ""}}"""
+
+LECTOR = """Ahora eres otra persona: alguien que va deslizando videos, cansado, y oye este corto una sola vez. Contesta con honestidad y corrige.
+1. ¿Quien habla confiesa algo que de verdad da pena admitir? Si queda como bueno o como víctima, cambia los hechos, no las palabras.
+2. ¿Hay alguna línea que no se entiende a la primera, o que no pega con la anterior? Reescríbela como se lo dirías a alguien.
+3. ¿Cuadran las horas, los meses, el dinero y quién sabía qué? Arregla lo que no.
+4. ¿Se adivina el final antes de tiempo? Esconde mejor la pista. ¿No se entiende al llegar? Siémbrala más clara.
+5. ¿Alguna frase suena a poema, a consejo o a telégrafo? Dila hablando.
+6. ¿La última línea explica? Córtala una antes.
+Devuelve el mismo JSON completo con el corto ya corregido."""
 
 
 def _frases(texto):
@@ -330,37 +454,30 @@ def _palabras(texto):
 
 
 def normalizar(datos):
-    """Líneas limpias: solo "yo" y "ex", y siempre un lugar, una toma y un momento que existen."""
-    salida, lugar, especiales = [], next(iter(LUGARES)), 0
-    for x in datos.get("lineas") or []:
-        texto = re.sub(r"\[[^\]]*\]", "", str((x or {}).get("texto") or "")).strip().strip('"') if isinstance(x, dict) else ""
+    """Líneas limpias: solo "yo" y "ex", y siempre un lugar, un momento y una toma o acción que existen."""
+    salida, lugar, veces = [], next(iter(LUGARES)), {}
+    lineas = [x for x in datos.get("lineas") or [] if isinstance(x, dict)]
+    for x in lineas:
+        texto = re.sub(r"\[[^\]]*\]", "", str(x.get("texto") or "")).strip().strip('"')
         if not texto:
             continue
         momento = "antes" if x.get("momento") == "antes" else "ahora"
-        pedido = x.get("lugar")
-        mensaje = " ".join(str(x.get("mensaje") or "").split())[:60]
-        if pedido in LUGARES and momento in LUGARES[pedido].get("momentos", (momento,)) and (pedido != "mensaje" or mensaje):
-            if not LUGARES[pedido].get("mundos"):
-                lugar, especial = pedido, None
-            elif especiales < motores.tope():
-                especiales, especial = especiales + 1, pedido
-            else:
-                especial = None
-        else:
-            especial = None
-        aqui = especial or lugar  # un lugar especial dura una línea; la siguiente vuelve al último lugar normal
-        tomas = tomas_de(aqui, momento)
-        salida.append({"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "lugar": aqui,
-                       "toma": x.get("toma") if x.get("toma") in tomas else tomas[0], "momento": momento})
-        if especial == "mensaje":
-            salida[-1]["mensaje"] = mensaje
-    if salida:
+        lugar = x.get("lugar") if x.get("lugar") in LUGARES else lugar
+        tomas = tomas_de(lugar, momento)
+        l = {"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "lugar": lugar,
+             "toma": x.get("toma") if x.get("toma") in tomas else tomas[0], "momento": momento}
+        mensaje, accion = " ".join(str(x.get("mensaje") or "").split())[:48], x.get("accion")
+        if accion in acciones_de(lugar, momento) and veces.get((lugar, accion), 0) < 2 and (accion != "llega_mensaje" or mensaje):
+            veces[(lugar, accion)] = veces.get((lugar, accion), 0) + 1
+            l["accion"] = accion
+            if accion == "llega_mensaje":
+                l.update(mensaje=mensaje, de=" ".join(str(x.get("de") or "").split())[:18])
+        salida.append(l)
+    if salida and salida[-1]["momento"] != "ahora":  # el final siempre es hoy
         ult = salida[-1]
-        if ult["momento"] != "ahora" or LUGARES[ult["lugar"]].get("mundos"):  # el golpe final siempre cae en la casa, y ahora
-            ult.pop("mensaje", None)
-            ult.update(momento="ahora", lugar=lugar)
-            if ult["toma"] not in tomas_de(lugar, "ahora"):
-                ult["toma"] = tomas_de(lugar, "ahora")[0]
+        ult["momento"] = "ahora"
+        if ult.get("accion") not in acciones_de(ult["lugar"], "ahora"):
+            ult.pop("accion", None)
     return salida
 
 
@@ -368,33 +485,45 @@ def tomas_de(lugar, momento):
     return [t for t in LUGARES[lugar]["tomas"] if momento == "ahora" or (lugar, t) not in SOLO_AHORA]
 
 
+ENLACES = r"\b(pero|porque|por eso|entonces|cuando|hasta que|aunque|como si|resulta que|asi que|para que|si|mientras|ya que|que)\b"
+
+
 def revisar(lineas, reflexion, objeto, pareja, forma):
     """Lo que el guion no cumple, dicho como instrucciones para corregirlo. Se revisa aquí, sin gastar otra llamada."""
     malo, todo = [], " ".join(l["texto"] for l in lineas)
     n = len(_palabras(todo))
-    if len(lineas) < 14 or n < 85:
-        malo.append(f"Está corto: {len(lineas)} líneas y {n} palabras. Deben ser de 16 a 24 líneas y de 95 a 150 palabras.")
-    elif n > 165:
-        malo.append(f"Está largo: {n} palabras. Máximo 150.")
-    largas = [f for l in lineas for f in _frases(l["texto"]) if len(_palabras(f)) > 11]
-    if largas:
-        malo.append("Frases demasiado largas, pártelas o recórtalas: " + " | ".join(largas[:5]))
-    if lineas and len(_palabras(lineas[0]["texto"])) > 11:
-        malo.append("La primera línea debe tener hasta 9 palabras.")
+    if len(lineas) < 9 or n < 100:
+        malo.append(f"Está corto: {len(lineas)} líneas y {n} palabras. Deben ser de 11 a 18 líneas y de 115 a 165 palabras.")
+    elif n > 185:
+        malo.append(f"Está largo: {n} palabras. Máximo 165.")
+    frases = [len(_palabras(f)) for l in lineas for f in _frases(l["texto"])]
+    if frases and sum(x <= 4 for x in frases) > len(frases) * 0.45:
+        malo.append("Suena a telégrafo: casi la mitad de las frases tienen cuatro palabras o menos. Únelas con pero, porque, cuando, hasta que.")
+    if frases and max(frases) > 26:
+        malo.append("Hay una frase de más de 26 palabras; no se puede decir de un jalón.")
+    if len(re.findall(ENLACES, _plano(todo))) < 5:
+        malo.append("Los hechos no se encadenan. Cada línea debe pasar por culpa de la anterior.")
     limpio = _plano(todo + " " + str(reflexion))
     usadas = [p for p in PROHIBIDAS if re.search(rf"\b{p}\b", limpio)]
     if usadas:
-        malo.append("Quita estas palabras o frases gastadas y pon un detalle concreto: " + ", ".join(usadas))
+        malo.append("Quita estas frases gastadas y di un hecho: " + ", ".join(usadas))
+    if not re.search(r"\b(dij|dec|dig|contest|pregunt|escrib|avis|pidi|cont[oó])", limpio):
+        malo.append("Nadie habla. Pon al menos dos frases dichas por alguien.")
     pronombre = PAREJAS[pareja][2]
-    inicio = " ".join(l["texto"] for l in lineas[:6] if l["quien"] == "yo").lower()
+    inicio = " ".join(l["texto"] for l in lineas[:5] if l["quien"] == "yo").lower()
     if not re.search(r"\b(él|novio|esposo)\b" if pronombre == "él" else r"\b(ella|novia|esposa)\b", inicio):
-        malo.append(f'No se entiende quién era su ex: di "{pronombre}" en las primeras cuatro líneas de "yo".')
+        malo.append(f'No se entiende quién era su ex: di "{pronombre}" en las primeras tres líneas de "yo".')
     r = len(_palabras(reflexion))
-    if not 8 <= r <= 40:
-        malo.append(f"La reflexión tiene {r} palabras. Deben ser de 14 a 32, en 2 o 3 frases.")
+    if not 4 <= r <= 24:
+        malo.append(f"El cierre escrito tiene {r} palabras. Deben ser de 6 a 18.")
     raiz = _plano((_palabras(objeto) or [""])[-1])[:5]
-    if raiz and len(raiz) > 2 and not (raiz in _plano(" ".join(l["texto"] for l in lineas[:4])) and raiz in _plano(" ".join(l["texto"] for l in lineas[-4:]))):
-        malo.append(f'El objeto ("{objeto}") debe nombrarse en las primeras líneas y regresar en las últimas.')
+    mitad = max(1, len(lineas) // 2)
+    if len(raiz) > 2 and not (raiz in _plano(" ".join(l["texto"] for l in lineas[:mitad])) and raiz in _plano(" ".join(l["texto"] for l in lineas[mitad:]))):
+        malo.append(f'La pista ("{objeto}") debe decirse en la primera mitad y volver en la segunda.')
+    if sum(bool(l.get("accion")) for l in lineas) < len(lineas) / 4:
+        malo.append('Casi nada se mueve en pantalla: pon "accion" en al menos una de cada tres líneas.')
+    from . import humano
+    malo += humano.huellas("\n".join(l["texto"] for l in lineas), reflexion)
     voces = {l["quien"] for l in lineas}
     if forma == "una_voz" and "ex" in voces:
         malo.append('Todas las líneas son de "yo".')
@@ -402,35 +531,51 @@ def revisar(lineas, reflexion, objeto, pareja, forma):
         malo.append('Faltan las líneas de "ex": los dos cuentan su lado.')
     if forma == "ultima_linea" and (not lineas or lineas[-1]["quien"] != "ex" or any(l["quien"] == "ex" for l in lineas[:-1])):
         malo.append('Solo la última línea es de "ex".')
-    if sum(l["momento"] == "antes" for l in lineas) < 2:
-        malo.append('Pon al menos dos líneas en momento "antes".')
+    if not any(l["momento"] == "antes" for l in lineas):
+        malo.append('Pon en momento "antes" lo que pasó cuando estaban juntos.')
     return malo
 
 
 # ---------------------------------------------------------------- escenas
+def _set(l):
+    """Nombre del set de una línea: el lugar, el momento y, si su acción pide otra luz, la acción."""
+    v = ACCIONES[l["lugar"]].get(l.get("accion")) or {}
+    return f'{l["lugar"]}_{l["momento"]}' + (f'_{l["accion"]}' if v.get("lampara") or v.get("luna") else "")
+
+
+def sets_de(lineas):
+    salida = {}
+    for l in lineas:
+        v = ACCIONES[l["lugar"]].get(l.get("accion")) or {}
+        salida[_set(l)] = escenario(l["lugar"], l["momento"], bool(v.get("lampara")), v.get("luna", 95.0))
+    return salida
+
+
 def escenas(lineas):
     """Una escena por línea; si dos seguidas piden la misma toma, se cambia el encuadre para que nada se sienta detenido."""
-    salida, previa, repes, usadas = [], None, 0, {}
+    salida, previa, usadas = [], None, {}
     for i, l in enumerate(lineas):
-        toma, opciones = l["toma"], tomas_de(l["lugar"], l["momento"])
-        if LUGARES[l["lugar"]].get("mundos"):
-            previa, repes = None, 0
-            salida.append({"linea": i + 1, "mensaje": l["mensaje"]} if l["lugar"] == "mensaje" else {"linea": i + 1, "mundo": LUGARES[l["lugar"]]["mundos"][toma]})
-            continue
-        clave = (l["lugar"], l["momento"], toma)
-        if clave == previa or usadas.get(clave, -9) > len(salida) - 3:
-            corta = len(_palabras(l["texto"])) <= 3
-            if clave == previa and corta and not repes:  # una línea de dos palabras se queda en la misma toma: el silencio pesa más
-                repes += 1
-                continue
+        v = ACCIONES[l["lugar"]].get(l.get("accion"))
+        opciones = tomas_de(l["lugar"], l["momento"])
+        toma = v["toma"] if v else l["toma"]
+        if not v and ((l["lugar"], toma) == previa or usadas.get((l["lugar"], l["momento"], toma), -9) > len(salida) - 3):
             # la toma de ese lugar que lleve más tiempo sin verse
-            toma = min((o for o in opciones if (l["lugar"], l["momento"], o) != previa), key=lambda o: usadas.get((l["lugar"], l["momento"], o), -9))
-        repes, previa = 0, (l["lugar"], l["momento"], toma)
-        usadas[previa] = len(salida)
+            toma = min((o for o in opciones if (l["lugar"], o) != previa), key=lambda o: usadas.get((l["lugar"], l["momento"], o), -9))
+        repite = (l["lugar"], toma) == previa  # la acción manda la toma: si es la misma de antes, se ve más de cerca
+        previa = (l["lugar"], toma)
+        usadas[(l["lugar"], l["momento"], toma)] = len(salida)
         t = LUGARES[l["lugar"]]["tomas"][toma]
-        otra = LUGARES[l["lugar"]]["tomas"][opciones[(opciones.index(toma) + 1) % len(opciones)]]
-        salida.append({"linea": i + 1, "set": f'{l["lugar"]}_{l["momento"]}', "toma": t["toma"], "lente": t["lente"], "desenfoque": t["desenfoque"],
-                       "otra_toma": otra})
+        e = {"linea": i + 1, "set": _set(l), "toma": t["toma"], "lente": t["lente"], "desenfoque": t["desenfoque"]}
+        if repite:
+            cerca = lambda k: [round(p + (m - p) * 0.24, 3) for p, m in zip(k["pos"], k["mira"])]
+            e["toma"] = [dict(k, pos=cerca(k)) for k in t["toma"]]
+        if v:
+            e["actos"], extra = actuar(l["lugar"], l["momento"], l["accion"], l.get("mensaje", ""), l.get("de", ""))
+            if extra:
+                e["extra"] = extra
+        else:
+            e["otra_toma"] = LUGARES[l["lugar"]]["tomas"][opciones[(opciones.index(toma) + 1) % len(opciones)]]
+        salida.append(e)
     return salida
 
 
@@ -442,8 +587,8 @@ def armar(datos, pareja, forma, tema=""):
     yo, ex, _, _ = PAREJAS[pareja]
     for i, l in enumerate(lineas):  # aire entre frases, y un silencio más largo antes de la que rompe
         l["emocion"] = True
-        l["pausa"] = 1.15 if i == len(lineas) - 2 else 0.8 if len(_palabras(l["texto"])) <= 3 or l["texto"].endswith("?") else 0.5
-    sets = {f'{l["lugar"]}_{l["momento"]}': escenario(l["lugar"], l["momento"]) for l in lineas if not LUGARES[l["lugar"]].get("mundos")}
+        l["pausa"] = 1.0 if i == len(lineas) - 2 else 0.6 if l["texto"].endswith("?") else 0.32
+    sets = sets_de(lineas)
     personajes = [{"id": "yo", "nombre": "Yo", "voz": yo}]
     if any(l["quien"] == "ex" for l in lineas):
         personajes.append({"id": "ex", "nombre": "Ex", "voz": ex})
@@ -455,17 +600,22 @@ def armar(datos, pareja, forma, tema=""):
 
 
 def escribir(tema, cliente, llamar, aviso=lambda *a: None):
-    """Una llamada para escribir y, solo si la revisión en código encuentra algo, una más para corregir."""
+    """Los dos cerebros escogen qué contar, se escribe, lo auditan sin saber nada y se corrige una vez con lo que dijeron ellos y
+    la revisión en código (cuatro llamadas). Hay una quinta solo si aún queda algo grave."""
+    from . import cerebros, humano
     pareja, forma = elegir(tema)
     sistema = SISTEMA.format(lugares=_menu_lugares())
     pedido = f"IDEA: {tema}\nPAREJA: {PAREJAS[pareja][3]}\nFORMA: {FORMAS[forma]}"
     if forma == "dos_lados":
         pedido += ' Cuando habla "ex" se refiere a "yo" con el género que le toca.'
-    datos = llamar(cliente, sistema, pedido, 6000)
-    mirar = lambda d: (normalizar(d), str(d.get("reflexion") or ""), d.get("objeto") or "")
+    aviso("Buscando qué vale la pena contar")
+    contenido = cerebros.preparar(tema, "amor", cliente, llamar, pedido.split("\n", 1)[1])
+    pedido += cerebros.ficha(contenido) + "\n\n" + humano.VOZ
+    datos = llamar(cliente, sistema, pedido, 7000)
+
     def problemas(d):
-        l, r, o = mirar(d)
-        malo = revisar(l, r, o, pareja, forma)
+        l = normalizar(d)
+        malo = revisar(l, str(d.get("reflexion") or ""), d.get("objeto") or "", pareja, forma)
         try:
             from . import anticopia
             c = anticopia.comparar(" ".join(x["texto"] for x in l), anticopia.todas())
@@ -474,18 +624,29 @@ def escribir(tema, cliente, llamar, aviso=lambda *a: None):
         except Exception as err:
             print("Anti copia del corto no disponible:", err)
         return malo
-    malo = problemas(datos)
-    if malo:
+
+    def leido(d):
+        return "\n".join(f'{l["quien"]}: {l["texto"]}' + (f' (mensaje: {l["mensaje"]})' if l.get("mensaje") else "") for l in normalizar(d))
+
+    aviso("Los dos auditores leen el guion")
+    juicio = cerebros.auditar(leido(datos), cliente, llamar)
+    malo, ordenes = problemas(datos), juicio["ordenes"]
+    for vuelta in range(2):
+        if vuelta and not malo:
+            break
         aviso("Puliendo el guion")
-        print("Corto de amor, por corregir:", malo)
+        if malo:
+            print("Corto de amor, por corregir:", malo)
         try:
-            nuevo = llamar(cliente, sistema, pedido + "\n\nTU BORRADOR\n" + json.dumps(datos, ensure_ascii=False) +
-                           "\n\nCORRIGE ESTO y devuelve el JSON completo, sin perder lo que ya duele:\n- " + "\n- ".join(malo), 6000)
+            nuevo = llamar(cliente, sistema, pedido + "\n\nTU BORRADOR\n" + json.dumps(datos, ensure_ascii=False) + "\n\n" + LECTOR +
+                           ("\nLos auditores de contenido piden, y esto va primero:\n- " + "\n- ".join(ordenes) if ordenes else "") +
+                           ("\nAdemás corrige esto:\n- " + "\n- ".join(malo) if malo else ""), 7000)
             quedan = problemas(nuevo)
             if len(normalizar(nuevo)) >= 8 and len(quedan) <= len(malo):
-                datos, malo = nuevo, quedan
+                datos, malo, ordenes = nuevo, quedan, []
         except Exception as err:  # el borrador sirve: no se tira lo ya pagado
             print("No se pudo pulir el corto de amor:", err)
+            break
     spec = armar(datos, pareja, forma, tema)
-    spec["revision"] = malo
+    spec["revision"], spec["contenido"], spec["cerebros"] = malo, contenido, juicio
     return spec

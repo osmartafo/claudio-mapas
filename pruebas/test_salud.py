@@ -58,7 +58,7 @@ class Servicios(Base):
             self.assertIn("pages_manage_posts", str(salud.meta()["pasos"]))
 
     def test_sin_red_ni_una_revision_rota_tumba_el_resto(self):
-        with mock.patch.object(salud, "RAPIDAS", (salud.claude, mock.Mock(__name__="rota", side_effect=KeyError("x")), salud.motores)):
+        with mock.patch.object(salud, "RAPIDAS", (salud.claude, mock.Mock(__name__="rota", side_effect=KeyError("x")), salud.vida)):
             self.red(("post", CLAUDE, requests.ConnectionError("sin red")))
             r = salud.revisar()
         self.assertEqual([x["estado"] for x in r], ["aviso", "aviso", "ok"])

@@ -130,9 +130,9 @@ Llamadas por video
 
 | Caso | Antes (mapas) | Antes (curiosidad) | Ahora |
 |---|---|---|---|
-| Mejor caso | una llamada grande con búsqueda | tres llamadas, una con búsqueda | tres llamadas, solo una con búsqueda |
-| Peor caso de un tipo | dos llamadas grandes con búsqueda | seis llamadas | cinco llamadas, solo una con búsqueda |
-| Mapas que falla y pasa a curiosidad | hasta ocho llamadas, varias con búsqueda | no aplica | hasta siete llamadas, solo una con búsqueda |
+| Mejor caso | una llamada grande con búsqueda | tres llamadas, una con búsqueda | cuatro llamadas (una es de los auditores de contenido), solo una con búsqueda |
+| Peor caso de un tipo | dos llamadas grandes con búsqueda | seis llamadas | seis llamadas, solo una con búsqueda |
+| Mapas que falla y pasa a curiosidad | hasta ocho llamadas, varias con búsqueda | no aplica | hasta nueve llamadas, solo una con búsqueda |
 
 El modelo se sigue eligiendo con la variable STORY_MODELO.
 

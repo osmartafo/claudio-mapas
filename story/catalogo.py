@@ -154,7 +154,7 @@ MAX_BYTES_RAPIDO = int(os.environ.get("STORY_MODELO_MAX_MB", "15")) * 1_000_000
 
 # personajes y marcas con dueño, y cosas que no van en el canal: el más popular de "guitar" era Stitch, y el de "blanket", un cadáver
 _AJENOS = re.compile(
-    r"\b(?:disney|pixar|marvel|dc comics|stitch|mickey|minnie|shrek|minion|mario|luigi|yoshi|bowser|zelda|kirby|sonic|tails|pokemon|pikachu|charizard|"
+    r"\b(?:gen 11|chitty|fifth element|disney|pixar|marvel|dc comics|stitch|mickey|minnie|shrek|minion|mario|luigi|yoshi|bowser|zelda|kirby|sonic|tails|pokemon|pikachu|charizard|"
     r"eevee|naruto|goku|dragon ?ball|one piece|luffy|anime|fortnite|peely|roblox|minecraft|among us|fnaf|freddy|five nights|undertale|sans|cuphead|"
     r"spongebob|patrick star|simpsons?|homer|bart|family guy|rick and morty|futurama|south park|adventure time|gravity falls|scooby|garfield|snoopy|"
     r"tom and jerry|looney|bugs bunny|gromit|bitzer|shaun|paw patrol|peppa|bluey|star wars|jedi|sith|yoda|darth|mandalorian|grogu|r2 ?d2|stormtrooper|"
@@ -163,6 +163,8 @@ _AJENOS = re.compile(
     r"half ?life|portal|tf2|team fortress|halo|god of war|resident evil|silent hill|bendy|poppy|huggy|hello kitty|sanrio|lego|barbie|doge|meme|"
     r"left shark|floppa|layton|starbucks|coca ?cola|pepsi|mcdonalds?|lean|corpse|cadaver|gore|dead body|nude|naked|sexy|hentai|weed|cannabis|bong|swastika|nazi)\b")
 _SIMPLES = re.compile(r"\b(?:low ?poly|lowpoly|cartoon|toon|stylized|stylised|voxel|blocky|chibi|pixel|cute|kawaii|toy|wip|test|simple|draft|untitled)\b")
+# versiones raras: si alguien pide "un coche" se espera uno de la calle
+_RAROS = re.compile(r"\b(?:steampunk|hot rod|wrecked|abandoned|apocalyptic|cyberpunk|space|alien|interceptor|environment|sci ?fi|futuristic|concept)\b")
 _REALES = re.compile(r"\b(?:scan|scanned|3d scan|photogrammetry|realistic|pbr|antique|old|vintage|real|high poly|museum|4k)\b")
 
 
@@ -181,10 +183,16 @@ def _conviene(categoria, m):
     p += 4 if palabras and palabras[0] in nombre else 2 if any(w in nombre for w in palabras) else 0
     p -= 3 if _SIMPLES.search(nombre) else 0
     p += 2 if _REALES.search(nombre) else 0
+    p += 3 if str(categoria).startswith("car_(") and re.search(r"\b(?:peugeot|nissan|toyota|volkswagen|ford|honda|chevrolet|mazda|sedan|hatchback)\b", nombre) else 0
+    p -= 6 if _RAROS.search(nombre) and not _RAROS.search(_llano(categoria)) else 0
     tam = m.get("tam") or 0
     p -= 2 if tam < 300_000 else 0  # casi siempre son figuras simples
     p -= 4 if tam > MAX_BYTES_RAPIDO else 0  # los pesados solo si no hay otro
     return p
+
+
+# elegidos mirando la foto de cada uno: el nombre no dice si un modelo está roto o flotando
+_PREFERIDOS = {"car_(automobile)": "e32dd7e9"}
 
 
 def obtener(categoria, evitar=()):
@@ -194,6 +202,9 @@ def obtener(categoria, evitar=()):
         return None
     opciones = ind.get(categoria) or ind.get(categoria.lower().replace(" ", "_")) or []
     opciones = sorted((m for m in opciones if not _AJENOS.search(_llano(m.get("nombre")))), key=lambda m: -_conviene(categoria, m))
+    fijo = _PREFERIDOS.get(str(categoria).lower())
+    if fijo:
+        opciones = next(([m] for lista in ind.values() for m in lista if m["uid"].startswith(fijo)), []) + opciones
     for m in opciones:
         if m["uid"] in evitar:
             continue

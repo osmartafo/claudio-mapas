@@ -321,10 +321,20 @@ def relieve():
     return _r("relieve", n, "aviso", "no arranca; los mapas salen con el motor clásico")
 
 
-def motores():
-    from . import motores as mot
-    faltan = [p for p in mot.PAGINAS.values() if not os.path.exists(os.path.join(RAIZ, "assets", "motores", re.split(r"[?#]", p)[0]))]
-    return _r("motores", "Mundos y objetos vivos", "mal" if faltan else "ok", f"faltan {len(faltan)} motores" if faltan else f"{len(mot.PAGINAS)} motores, {len(mot.MUNDOS)} lugares")
+def vida():
+    """La capa que hace actuar a los objetos. Sin ella las escenas salen, pero quietas."""
+    falta = [f for f in ("vida.js", "escena.html", "three.module.min.js") if not os.path.exists(os.path.join(RAIZ, "assets", "tres", f))]
+    return _r("vida", "Animación de objetos", "mal" if falta else "ok", "faltan " + ", ".join(falta) if falta else "lista")
+
+
+def taller():
+    from . import taller as t
+    n = "Taller en tu Mac"
+    if not t.clave():
+        return _r("taller", n, "apagado", "sin conectar; todo se dibuja en Railway")
+    if t.conectada():
+        return _r("taller", n, "ok", "tu Mac está conectada y dibuja en Blender")
+    return _r("taller", n, "apagado", "tu Mac no está conectada; se dibuja en Railway mientras tanto")
 
 
 def piloto():
@@ -372,7 +382,7 @@ def errores():
     return res
 
 
-RAPIDAS = (claude, elevenlabs, telegram, meta, youtube, tiktok, disco, catalogo, ffmpeg, motores, piloto, errores)
+RAPIDAS = (claude, elevenlabs, telegram, meta, youtube, tiktok, disco, catalogo, ffmpeg, vida, taller, piloto, errores)
 PESADAS = (navegador, relieve)
 
 

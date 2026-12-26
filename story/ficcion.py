@@ -100,7 +100,8 @@ class Corto(Short):
                     m["plano"] = e["plano"]
                 m["camara"] = e.pop("toma", None) or e.get("camara_3d") or m.get("camara") or \
                     [{"t": 0, "pos": [0, 1.5, 4], "mira": [0, 1, 0]}, {"t": 1, "pos": [0.3, 1.4, 3.3], "mira": [0, 1, 0]}]
-                for k in ("animar", "etiquetas", "flechas", "lente", "desenfoque", "exposicion"):
+                m["actos"] = list(m.get("actos") or []) + list(e.get("actos") or [])
+                for k in ("animar", "etiquetas", "flechas", "lente", "desenfoque", "exposicion", "foco"):
                     if k in e:
                         m[k] = e[k]
                 e["modelo"], e["tipo"] = m, "3d"
@@ -111,8 +112,6 @@ class Corto(Short):
         if escenas and escenas[0].get("desde"):
             escenas[0] = dict(escenas[0])
             escenas[0].pop("desde")
-        from . import motores
-        escenas = motores.aplicar(escenas)
         self.spec = dict(self.spec, escenas=escenas)
 
     def _inicios_de_linea(self):
@@ -178,8 +177,7 @@ class Corto(Short):
         partidas = []
         for e in self.escenas:
             dur = e["_t1"] - e["_t0"]
-            # los motores traen su propio recorrido completo: partirlos repetiría la toma desde el principio
-            if dur > 6.5 and isinstance(e.get("modelo"), dict) and not e["modelo"].get("motor"):
+            if dur > 6.5 and isinstance(e.get("modelo"), dict):
                 mitad = e["_t0"] + dur / 2
                 a = dict(e, _t1=mitad)
                 b = copy.deepcopy(e)
@@ -232,7 +230,7 @@ class Corto(Short):
         que no se encontraron."""
         for e in self.escenas:
             m = e.get("modelo")
-            if isinstance(m, dict) and not m.get("motor"):
+            if isinstance(m, dict):
                 m["objetos"] = [o for o in m.get("objetos") or [] if not o.get("_sin_modelo")]
 
     # ---- subtítulos: frases cortas por quien habla
@@ -350,7 +348,11 @@ class Corto(Short):
         c.drawRoundRect(tel, 70, 70, som)
         c.drawRoundRect(tel, 70, 70, skia.Paint(AntiAlias=True, Color4f=col("#16161C", k)))
         c.drawRoundRect(tel, 70, 70, skia.Paint(AntiAlias=True, Color4f=col("#2C2C36", k), Style=skia.Paint.kStroke_Style, StrokeWidth=6))
-        hora = (e.get("hora") or self.spec.get("hora_inicio") or "3:23").split(" ")[0]
+        hora = e.get("hora") or self.spec.get("hora_inicio") or "3:23"
+        for x in self.escenas:  # el celular marca la última hora que se dijo
+            if x.get("hora") and x.get("_t0", 1e9) <= e.get("_t0", 0):
+                hora = x["hora"]
+        hora = hora.split(" ")[0]
         fb = lambda n: fuente("HelveticaNowDisplay-Bold", n)
         fr = lambda n: fuente("HelveticaNowDisplay-Regular", n)
         escribe(c, hora, x0 + 70, y0 + 70, fb(28), "#FFFFFF", alfa=k, centro=False, sombra=0)

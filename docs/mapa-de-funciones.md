@@ -94,6 +94,9 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
 - `charla.py`: `responder(chat_id, texto)` (Claude Haiku, `STORY_MODELO_CHARLA`, historial de 16 mensajes por chat,
   regresa respuesta, pedido de video e ideas), `transcribir` (ElevenLabs speech-to-text `scribe_v1`).
 - `banco_temas.py`: listas `CURIOSIDADES` (60), `MAPAS` (20), `TERROR` (12), `AMOR` (20) de reserva.
+- `cerebros.py`: los dos auditores de contenido (criterio de Zepfilms y de Rexan). `preparar` propone cuatro historias, las califica y escoge una;
+  `auditar` lee solo el texto y exige la frase exacta que prueba cada cosa (se comprueba en código). Si la IA falla, el video sigue.
+- `humano.py`: ¿suena a persona o a IA? `huellas` mide en código (sin llamadas) fórmulas, frases en espejo, ritmo parejo y arranques repetidos; `VOZ` va en el pedido de los guionistas.
 - `amor.py`: cortos de amor. `LUGARES` (sets y tomas), `elegir` (turna parejas y formas), `revisar` (reglas en código), `escribir`, `armar`.
   Modelos fijos en `assets/amor/modelos.json`, los baja `catalogo.obtener_fijo`.
 - `generos.py`: `APAGADOS` (`STORY_APAGADOS`, por defecto ninguno), `apagado`, `aviso`.
@@ -115,7 +118,9 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
 - `ficcion.py`: `Corto(Short)` para terror y amor: sets, tiempos por línea, personajes que hablan, pantallas de
   celular, subtítulos por género, tarjeta final. `_resolver_broll` está vacío.
 - `salud.py`: autodiagnóstico, reparaciones y pasos para el dueño (`/salud`). `gasto.py`: cuenta aproximada del mes.
-- `motores.py`: catálogo cerrado de lugares y objetos vivos que se dibujan con las páginas de `assets/motores`.
+- `actos.py`: lo que saben hacer los objetos (caer, mecerse, vibrar, hundirse, humear). La página que los mueve es `assets/tres/vida.js`.
+- `taller.py`: fila de escenas para la Mac del dueño. La Mac las dibuja en Blender (`mac/taller_mac.py`, `mac/escena_blender.py`);
+  si no está conectada o falla, el video completo se dibuja en Railway.
 - `tres.py`: servidor local de `assets/tres`, `render_escenas` (Playwright + Chromium, un JPEG por cuadro),
   `render_paralelo` (ProcessPoolExecutor con `spawn`).
 - `catalogo.py`: índice de Objaverse (HuggingFace) en `/data/objaverse` o `datos_locales/objaverse`;
@@ -172,8 +177,8 @@ Archivos que se escriben y dónde quedan:
    `estado["ahora"]` y `monitor.estado_bot["ahora"]`, manda la tarjeta de progreso y corre `hacer_video` en un hilo.
 4. **Guion** (`hacer_video`). `_previa` busca un intento del mismo slug de menos de 48 h (si `nuevo=False`, que es
    el valor por defecto) y reusa `spec.json`. Si no hay, `estilos.elegir` y según el modo:
-   terror → `guion_ficcion.escribir_ficcion` (3 a 8 llamadas); amor → `amor.escribir` (1 o 2 llamadas); curiosidades → `guionista.escribir_curiosidad`
-   (3 a 6 llamadas, la primera con búsqueda web); mapas → `guionista.escribir` (1 a 2 llamadas con búsqueda) y si
+   terror → `guion_ficcion.escribir_ficcion` (5 a 10 llamadas); amor → `amor.escribir` (4 a 6 llamadas); curiosidades → `guionista.escribir_curiosidad`
+   (4 a 7 llamadas, la primera con búsqueda web); mapas → `guionista.escribir` (1 a 2 llamadas con búsqueda) y si
    falla, `escribir_curiosidad`. Se guarda `spec.json`.
 5. **Modelos 3D.** En segundo plano, `catalogo.precargar` baja los modelos que pide el guion.
 6. **Voz.** Si no hay `voz.mp3` y `palabras.json`: `voz.generar` (narrador) o `voz.generar_dialogo` (cortos).

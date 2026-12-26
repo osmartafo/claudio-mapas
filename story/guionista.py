@@ -21,7 +21,7 @@ import unicodedata
 from json_repair import repair_json
 import anthropic
 
-from . import anticopia, gasto, motores, revisor
+from . import actos, anticopia, gasto, humano, revisor
 from .revisor import ESCENAS_MIN
 
 MODELO = os.environ.get("STORY_MODELO", "claude-haiku-5-5")
@@ -33,6 +33,9 @@ METODO = """MÉTODO ESLABÓN (el método propio de STORY)
 Un video de STORY no cuenta una anécdota. Explica un MECANISMO, una cadena de causas que se puede decir como
 "pasó A, eso obligó a B, y por eso hoy vemos C". Cada eslabón es un hecho comprobado con fuente.
 
+0. QUE IMPORTE. Antes de explicar algo contesta dos cosas. ¿Qué cree la gente que NO es cierto? ¿Qué le cambia saberlo al que está
+   viendo (su cuerpo, su dinero, su casa, su seguridad, su país)? Si la respuesta es "nada", busca otro ángulo del mismo tema.
+   Una pieza curiosa que no le cambia nada a nadie no es un video.
 1. ÁNGULO. De todo lo que se sabe del tema elige el eslabón escondido, la causa que casi nadie conoce y que, una vez dicha,
    ordena todo lo demás. Si la historia se puede contar sin un "porque", ese ángulo no sirve.
 2. PREGUNTA DE ARRANQUE. La primera frase pone frente al espectador algo concreto y comprobable que no cuadra (lo que se ve
@@ -47,10 +50,12 @@ Un video de STORY no cuenta una anécdota. Explica un MECANISMO, una cadena de c
    La última frase vuelve a la imagen o a la palabra clave de la primera, ya con su significado nuevo.
 6. RITMO VISUAL. Una idea por toma. Cada toma muestra la evidencia de lo que dice la voz (la zona, la ruta, la pieza, la cifra).
    La imagen agrega, no repite.
-7. VOZ. Español de México, claro, sin solemnidad y sin exagerar. Frases de cuatro a catorce palabras, una idea por frase,
-   verbos concretos. Cifras, años y medidas SIEMPRE con letra. Prohibido: "sabías que", "en este video", "no vas a creer",
+7. VOZ. Español de México, claro, sin solemnidad y sin exagerar. Frases completas de cuatro a dieciocho palabras, unidas con
+   pero, por eso, entonces: que suene a alguien que te lo explica, no a una lista de datos. Verbos concretos. Cifras, años y medidas SIEMPRE con letra. Prohibido: "sabías que", "en este video", "no vas a creer",
    "quédate hasta el final", pedir like, seguir o comentar, "increíble", "fascinante", "no manches", "spoiler",
-   "la razón es más extraña de lo que crees", "no está de adorno", "y eso no fue lo peor", frases hechas y adjetivos sin dato."""
+   "la razón es más extraña de lo que crees", "no está de adorno", "y eso no fue lo peor", frases hechas y adjetivos sin dato.
+
+""" + humano.VOZ + "\n"
 
 PROMPT_INVESTIGACION = """Eres el INVESTIGADOR de STORY, un canal de shorts que explica por qué las cosas son como son.
 Tu trabajo no es escribir el guion. Es encontrar el mecanismo del tema y los hechos que lo prueban.
@@ -63,12 +68,13 @@ CON LA BÚSQUEDA WEB
   Si no tienes la URL exacta, el hecho no va. En los hechos las cifras van con número, tal como las dice la fuente.
 - Si dos fuentes no coinciden, escribe las dos versiones en "dato" y di quién afirma cada una.
 - Encuentra el mecanismo, la cadena de causas, y marca cuál hecho es el eslabón escondido (lo que casi nadie sabe).
+- "creencia": lo que casi todos creen del tema y tus fuentes desmienten o matizan. "te_toca": en qué le afecta al que mira. Sin exagerar.
 - Anota en "descartados" los ángulos obvios o anecdóticos que NO conviene usar.
 
 Responde SOLO con JSON compacto
 {"pregunta": "la pregunta que el video va a contestar, en una línea",
  "mecanismo": "A, por eso B, por eso C, en una o dos frases",
- "eslabon_escondido": "h3",
+ "eslabon_escondido": "h3", "creencia": "", "te_toca": "",
  "hechos": [{"id": "h1", "dato": "afirmación", "fuente": "https://...", "cita": "texto corto copiado de la fuente"}],
  "descartados": ["ángulo que no se usa"]}
 """
@@ -203,11 +209,10 @@ REGLAS DEL 3D
 - "animar": "girar", "mover", "escala", "aparece", "desaparece", "girar_siempre", "rebote".
 - Escenas seguidas pueden repetir el set con otra cámara. "etiquetas" de 1 a 2 palabras, "flechas" para señalar la pieza.
 
-ESCENA ESPECIAL (opcional, máximo 2 en todo el video, solo si de verdad cuenta lo que dice la voz)
-- Un lugar completo y vivo: {"desde": "palabras exactas", "mundo": "faro"}. Lugares: """ + motores.menu() + """.
-- Alguien escribe una frase en un monitor, en un cuarto oscuro: {"desde": "...", "mensaje": "máximo 8 palabras"}.
-- Comida o material blando que tiembla al tocarlo, con una palabra encima: {"desde": "...", "blando": "gelatina", "palabra": "máximo 10 letras"}.
-  Opciones: pastel, gelatina, plastilina. Solo si el tema es de comida, textura o materiales.
+LAS COSAS ACTÚAN ("actos" dentro de "modelo", de 0 a 2 por escena, en al menos la mitad)
+{"verbo": "cae", "id": "cebolla", "t": 0.4, "alto": 0.3}. "t" son segundos desde que empieza la escena.
+""" + actos.menu() + """
+Muestra el mecanismo FUNCIONANDO, no la pieza quieta: lo que la voz explica tiene que pasar en pantalla.
 
 ESCENA ILUSTRACION (10 a 20 por ciento, para ideas abstractas)
 {"desde": "palabras exactas", "tipo": "ilustracion", "motivo": "reloj", "titulo": "máximo 5 palabras"}
@@ -444,7 +449,8 @@ def investigar(tema, modo="mapas", cliente=None, pres=None, busquedas=None):
         hechos.append(h)
     if len(hechos) < HECHOS_MIN:
         raise ValueError(f"La investigación solo encontró {len(hechos)} datos con fuente comprobable. Prueba con otro enfoque del tema.")
-    inv = {"pregunta": str(datos.get("pregunta") or "").strip(), "mecanismo": str(datos.get("mecanismo") or "").strip(),
+    inv = {"creencia": str(datos.get("creencia") or "").strip()[:300], "te_toca": str(datos.get("te_toca") or "").strip()[:300],
+           "pregunta": str(datos.get("pregunta") or "").strip(), "mecanismo": str(datos.get("mecanismo") or "").strip(),
            "eslabon_escondido": datos.get("eslabon_escondido"), "hechos": hechos,
            "descartados": [str(x) for x in (datos.get("descartados") or [])][:6], "rechazados": rechazados[:10],
            "busqueda_comprobada": bool(vistas)}
@@ -454,7 +460,7 @@ def investigar(tema, modo="mapas", cliente=None, pres=None, busquedas=None):
 
 def _resumen_hechos(inv):
     return json.dumps({"pregunta": inv.get("pregunta"), "mecanismo": inv.get("mecanismo"),
-                       "eslabon_escondido": inv.get("eslabon_escondido"),
+                       "eslabon_escondido": inv.get("eslabon_escondido"), "creencia": inv.get("creencia"), "te_toca": inv.get("te_toca"),
                        "hechos": [{"id": h["id"], "dato": h["dato"]} for h in inv["hechos"]]}, ensure_ascii=False)
 
 
@@ -537,7 +543,36 @@ def _guion(cliente, pres, tema, inv, estilo_texto, modo, aviso):
     if not base.get("guion"):
         raise ValueError("El guionista no devolvió el guion. Intenta de nuevo.")
     guion, rev, rep = _revisado(cliente, pres, base, inv, modo, tema, aviso)
+    guion, rev, rep = _con_cerebros(cliente, pres, base, inv, modo, tema, guion, rev, rep, aviso)
     return base, guion, rev, rep
+
+
+def _con_cerebros(cliente, pres, base, inv, modo, tema, guion, rev, rep, aviso):
+    """Los dos auditores de contenido leen el guion; si no lo aprueban se corrige una vez, sin perder lo que ya estaba bien."""
+    if not pres.puede_reparar():  # si ya no se puede corregir, no se paga por la opinión
+        return guion, rev, rep
+    from . import cerebros, humano
+    aviso("Los dos auditores leen el guion")
+    juicio = base["cerebros"] = cerebros.auditar(
+        guion, cliente, lambda c, s, t, n: _pedir(c, pres, s, t, n, "auditar contenido")[0], "explicacion")
+    voz = humano.huellas(guion)
+    if voz:
+        juicio["ordenes"], juicio["aprobado"] = juicio["ordenes"] + voz, False
+    if juicio["aprobado"] or not pres.puede_reparar():
+        return guion, rev, rep
+    pedido = json.dumps({"guion": guion, "problemas": juicio["ordenes"], "palabras": rep.get("palabras"), "creencia": inv.get("creencia"),
+                         "te_toca": inv.get("te_toca"), "hechos": [{"id": h["id"], "dato": h["dato"]} for h in inv["hechos"]]}, ensure_ascii=False)
+    try:
+        arreglo, _ = _pedir(cliente, pres, PROMPT_REPARAR, pedido, 3000, "mejorar contenido", reparacion=True)
+        if arreglo.get("guion"):
+            refs, ganchos = _referencias(tema)
+            nuevo = revisor.revisar_guion(arreglo["guion"], modo, inv["hechos"], arreglo.get("revelacion") or rev,
+                                          base.get("pregunta") or inv.get("pregunta"), refs, ganchos)
+            if len(nuevo[2]["duros"]) <= len(rep["duros"]) and not nuevo[2].get("bloqueante"):
+                return nuevo
+    except (ValueError, RuntimeError) as err:
+        print("No se pudo mejorar el contenido:", err)
+    return guion, rev, rep
 
 
 # ================================ c. dirección ================================

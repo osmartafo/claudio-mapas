@@ -358,9 +358,6 @@ class Short:
             self._tinte_base = skia.Paint(Alphaf=self._tinte.getAlphaf())  # el tinte ya viene aplicado en la imagen
         self.terr = spec.get("territorios", {})
         self.duracion = voz.duracion + 4.4  # incluye la tarjeta final de STORY
-        if spec.get("modo") == "curiosidades":  # los mapas no llevan escenas 3D
-            from . import motores
-            spec["escenas"] = motores.aplicar(spec.get("escenas") or [])
         self._resolver()
         self._grano = self._hacer_grano()
         self.capas_relieve = []
@@ -437,8 +434,12 @@ class Short:
                 trabajos.append((e["modelo"], dur, destino, e))
         if not trabajos:
             return
-        from . import tres
+        from . import taller, tres
         tomas = [(m, d, c) for m, d, c, _ in trabajos]
+        try:  # si la Mac del dueño está conectada, las dibuja ella en Blender; si no, sigue abajo como siempre
+            taller.dibujar([t for t in tomas if not tres.completa(t[2], t[1], FPS_3D)], FPS_3D, aviso)
+        except Exception as err:
+            print("Taller:", err)
         for vuelta in range(2):  # una falla suelta de Chromium se arregla repitiendo solo esa escena
             faltan = [t for t in tomas if not tres.completa(t[2], t[1], FPS_3D)]
             if not faltan:
@@ -508,8 +509,6 @@ class Short:
             if e.get("tipo") != "3d" or not isinstance(e.get("modelo"), dict):
                 continue
             m = e["modelo"]
-            if m.get("motor"):  # un mundo completo, el monitor o un objeto blando: no lleva modelos del catálogo
-                continue
             objs = [o for o in (m.get("objetos") or []) if not o.get("_sin_modelo")]
             reales = [o for o in objs if o.get("archivo")]
             if reales or not hay_catalogo and objs and not any(o.get("_sin_modelo") for o in m.get("objetos") or []):

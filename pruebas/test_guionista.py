@@ -73,7 +73,7 @@ os.environ["STORY_HECHOS"] = os.path.join(TMP, "hechos.json")
 os.environ["STORY_VALIDAR_ZONAS"] = "0"
 os.environ.setdefault("ANTHROPIC_API_KEY", "prueba")
 
-from story import anticopia, cifras, guionista, revisor  # noqa: E402
+from story import anticopia, cerebros, cifras, guionista, revisor  # noqa: E402
 
 # ---------------- datos de prueba ----------------
 GUION_MAPA = ("Guatemala reclama más de la mitad del país de al lado. Doce mil doscientos setenta y dos kilómetros cuadrados de Belice. "
@@ -218,11 +218,16 @@ class IAFalsa:
             return "direccion"
         if sistema is guionista.PASO_AUDITORIA:
             return "auditoria"
+        if sistema.startswith("Eres dos auditores"):
+            return "cerebros"
         return "otro"
 
     def __call__(self, cliente, sistema, contenido, max_tokens, buscar, busquedas):
         p = self.paso(sistema, contenido)
         self.llamadas.append(p)
+        if p == "cerebros" and p not in self.colas:  # los auditores aprueban salvo que la prueba diga otra cosa
+            texto = contenido.split("\n", 1)[1]
+            return r_json({"pruebas": {k: texto[:60] for k in ("creias", "verdad", "te_toca")}, "notas": {k: 4 for k in cerebros.NOTAS}, "ordenes": []})
         cola = self.colas.get(p) or []
         if not cola:
             raise AssertionError(f"llamada inesperada al paso {p}")
@@ -390,13 +395,13 @@ class TestRevisorEscenas(Base):
 class TestMapas(Base):
     TEMA = "¿Por qué Guatemala reclama Belice?"
 
-    def test_mejor_caso_tres_llamadas(self):
+    def test_mejor_caso_cuatro_llamadas(self):
         ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
                                direccion=[r_json({"latitud_media": 17, "territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA, estilo_texto="ESTILO prueba")
-        self.assertEqual(ia.llamadas, ["investigacion", "guion", "direccion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "cerebros", "direccion"])
         self.revisar_spec_mapa(spec)
-        self.assertEqual(spec["llamadas"], 3)
+        self.assertEqual(spec["llamadas"], 4)
         self.assertEqual(spec["territorios"], TERRITORIO)
         self.assertTrue(set(spec["fuentes"]) <= set(URLS_MAPA))
         self.assertIn("gancho", spec["esqueleto"])
@@ -407,7 +412,7 @@ class TestMapas(Base):
         ia = self.usar(IAFalsa(investigacion=[roto, r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(ia.llamadas, ["investigacion", "investigacion", "guion", "direccion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "investigacion", "guion", "cerebros", "direccion"])
         self.revisar_spec_mapa(spec)
 
     def test_fuente_que_la_busqueda_no_vio_se_rechaza(self):
@@ -423,7 +428,7 @@ class TestMapas(Base):
                                reparar=[r_json({"guion": GUION_MAPA, "revelacion": "cambió territorio por"})],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(ia.llamadas, ["investigacion", "guion", "reparar", "direccion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "reparar", "cerebros", "direccion"])
         self.revisar_spec_mapa(spec)
 
     def test_desde_inexistente_se_repara_sin_llamada(self):
@@ -432,7 +437,7 @@ class TestMapas(Base):
         ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": esc})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(len(ia.llamadas), 3)
+        self.assertEqual(len(ia.llamadas), 4)
         self.revisar_spec_mapa(spec)
 
     def test_escenas_sin_desde_o_con_numero_no_tumban_el_guion(self):  # error #8
@@ -443,7 +448,7 @@ class TestMapas(Base):
         ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(GUION_MAPA_JSON)],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": esc})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(len(ia.llamadas), 3)
+        self.assertEqual(len(ia.llamadas), 4)
         for e in spec["escenas"][1:]:
             self.assertIsInstance(e["desde"], str)
             self.assertTrue(e["desde"].strip())
@@ -454,7 +459,7 @@ class TestMapas(Base):
         ia = self.usar(IAFalsa(investigacion=[r_json(INVESTIGACION_MAPA, URLS_MAPA)], guion=[r_json(con_numero)],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(len(ia.llamadas), 3)
+        self.assertEqual(len(ia.llamadas), 4)
         self.assertIn("mil ochocientos cincuenta y nueve", spec["guion"])
 
     def test_copia_y_gancho_repetido_se_reescriben(self):
@@ -469,7 +474,7 @@ class TestMapas(Base):
                                reparar=[r_json({"guion": nuevo})],
                                direccion=[r_json({"territorios": TERRITORIO, "escenas": escenas_mapa()})]))
         spec = guionista.escribir(self.TEMA)
-        self.assertEqual(ia.llamadas, ["investigacion", "guion", "reparar", "direccion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "reparar", "cerebros", "direccion"])
         self.assertTrue(spec["guion"].startswith("Medio Belice aparece"))
 
     def test_copia_que_no_se_corrige_se_rechaza(self):
@@ -501,7 +506,7 @@ class TestMapas(Base):
         with self.assertRaises(ValueError):  # la dirección simulada sigue mal: tampoco sale la curiosidad
             guionista.escribir_curiosidad(self.TEMA)
         self.assertEqual(ia.llamadas.count("investigacion"), 1)
-        self.assertLessEqual(len(ia.llamadas), 7)
+        self.assertLessEqual(len(ia.llamadas), 9)
         self.assertLessEqual(ia.llamadas.count("reparar") + ia.llamadas.count("direccion") - 2, guionista.MAX_REPARACIONES)
         self.assertGreater(len(ia.llamadas), antes)
 
@@ -522,13 +527,22 @@ class TestCuriosidades(Base):
     def test_mejor_caso(self):
         ia = self.ia_buena()
         spec = guionista.escribir_curiosidad(self.TEMA)
-        self.assertEqual(ia.llamadas, ["investigacion", "guion", "direccion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "cerebros", "direccion"])
         self.assertEqual(spec["modo"], "curiosidades")
         self.assertEqual(spec["escenas"][0]["tipo"], "3d")
         self.assertNotIn("desde", spec["escenas"][0])
         for k in ("premisa", "gancho", "pasos", "cierre"):
             self.assertIn(k, spec["esqueleto"])
         self.assertTrue(spec["fuentes"])
+
+    def test_los_auditores_piden_mejor_contenido(self):
+        nuevo = GUION_CURIOSIDAD.replace("Ese ácido", "Ese mismo ácido", 1)
+        ia = self.ia_buena(cerebros=[r_json({"pruebas": {}, "notas": {"personaje": 1}, "ordenes": ["Di qué le cambia al que mira"]})],
+                           reparar=[r_json({"guion": nuevo})])
+        spec = guionista.escribir_curiosidad(self.TEMA)
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "cerebros", "reparar", "direccion"])
+        self.assertFalse(spec["cerebros"]["aprobado"])
+        self.assertEqual(spec["guion"], nuevo)
 
     def test_dos_ilustraciones_seguidas(self):
         esc = escenas_curiosidad()
@@ -542,7 +556,7 @@ class TestCuriosidades(Base):
         ia = self.ia_buena(auditoria=[r_json({"calificacion": 7, "problemas": ["peldaño flojo"], "funciona": ["arranque"],
                                               "guion": GUION_CURIOSIDAD.replace("dos mil dos", "2002")})])
         base = guionista.esqueleto(self.TEMA)
-        self.assertEqual(ia.llamadas, ["investigacion", "guion"])
+        self.assertEqual(ia.llamadas, ["investigacion", "guion", "cerebros"])
         self.assertIn("auditoria", base)
         self.assertIn("gancho", base["esqueleto"])
         aud = guionista.auditar_texto("Sabías que " + GUION_CURIOSIDAD)

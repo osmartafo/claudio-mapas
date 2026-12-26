@@ -5,11 +5,12 @@ sin llaves ni tokens. Un servidor web mínimo los muestra en
   /salud     si el bot está vivo y si está produciendo un video en este momento
   /errores   la lista de errores, en JSON. Solo con la clave de la variable STORY_MONITOR_CLAVE:
              /errores?clave=LA_CLAVE o el encabezado X-Clave. Sin esa variable, /errores no existe.
+  /taller/...   la fila de escenas para la Mac del dueño (story/taller.py), con su propia clave
   /diagnostico  la revisión completa de servicios y piezas (story/salud.py), con la misma clave
 Para que se vea desde fuera, en Railway hay que generar un dominio público para el servicio
 (Settings, Networking, Generate Domain). Una tarea programada lo lee cada 48 horas y corrige el código.
 """
-import hmac, json, logging, os, re, threading, time, traceback, urllib.parse
+import hmac, json, logging, os, re, shutil, threading, time, traceback, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .datos import guardar_json
@@ -182,8 +183,60 @@ class _Web(BaseHTTPRequestHandler):
             return self._video(ruta[3:-4])
         self.send_response(404); self.end_headers()
 
+    # ---- taller: solo con el encabezado X-Taller; sin clave contesta lo mismo que una página que no existe
+    def _taller(self):
+        from . import taller
+        self.connection.settimeout(120)
+        partes = self.path.split("?")[0].strip("/").split("/")[1:]
+        if not taller.permitido(self.headers.get("X-Taller")):
+            self.close_connection = True
+            return self._json({"error": "no existe"}, 404)
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            largo = -1
+        que, ident = (partes + ["", ""])[:2]
+        if self.command == "GET" and que == "trabajo":
+            return self._json(taller.tomar(self.headers.get("X-Equipo", "")) or {})
+        if self.command == "GET" and que == "modelo":
+            ruta = taller.modelo(ident)
+            if not ruta:
+                return self._json({"error": "no existe"}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "model/gltf-binary")
+            self.send_header("Content-Length", str(os.path.getsize(ruta)))
+            self.end_headers()
+            with open(ruta, "rb") as f:
+                shutil.copyfileobj(f, self.wfile, 1 << 20)
+            return
+        if self.command == "PUT" and que == "resultado":
+            self.close_connection = True  # si se rechaza a medias, lo que falte por llegar no se lee como otra petición
+            ok = taller.recibir(ident, self.rfile, largo)
+            return self._json({"ok": ok}, 200 if ok else 409)
+        if self.command == "POST" and que in ("avance", "falla") and 0 <= largo <= 4000:
+            try:
+                d = json.loads(self.rfile.read(largo) or b"{}")
+                if que == "avance":
+                    return self._json({"sigue": taller.avance(ident, d.get("hechos") or 0)})
+                taller.falla(ident, d.get("por") or "")
+                return self._json({"ok": True})
+            except (ValueError, TypeError, AttributeError):
+                return self._json({"error": "no se entiende"}, 400)
+        self.close_connection = True
+        self._json({"error": "no existe"}, 404)
+
+    def _otro(self):
+        if self.path.startswith("/taller/"):
+            return self._taller()
+        self.close_connection = True
+        self._json({"error": "no existe"}, 404)
+
+    do_PUT = do_POST = _otro
+
     def do_GET(self):
         ruta = self.path.split("?")[0].rstrip("/")
+        if ruta.startswith("/taller/"):
+            return self._taller()
         if ruta.startswith("/v/") and ruta.endswith(".mp4"):
             return self._video(ruta[3:-4])
         if ruta in ("", "/salud"):

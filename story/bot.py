@@ -833,8 +833,8 @@ def pedido_ideas(extra=""):
     vistas = (ajustes.ideas_dadas() + ajustes.temas_hechos())[-120:]
     return (f"Dame 8 ideas nuevas{(' ' + extra) if extra else ''}. Esta vez inspírate sobre todo en estos temas: {', '.join(cats)}. "
             "Unas 5 de curiosidades, 1 de historia o geografía con mapa, 1 corto de terror que empiece con 'Corto de terror: ' "
-            "(leyenda urbana mexicana con una regla o una anomalía)"
-            + (" y 1 de curiosidades más. Nada de cortos de amor. " if generos.apagado("amor") else " y 1 corto de amor que empiece con 'Corto de amor: '. ") +
+            "(alguien escondió algo que le hizo a otra persona, y anoche le tocó pagarlo)"
+            + (" y 1 de curiosidades más. Nada de cortos de amor. " if generos.apagado("amor") else " y 1 corto de amor que empiece con 'Corto de amor: ' (una confesión que da pena: celos, dinero, una mentira, no haber estado). ") +
             "Prohibido repetir o parafrasear cualquiera de estas, ya se usaron: " + "; ".join(vistas))
 
 

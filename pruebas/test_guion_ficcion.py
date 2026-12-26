@@ -30,6 +30,10 @@ class Normalizar(Base):
         self.assertEqual(datos["personajes"], [])
 
 
+CONTENIDO = json.dumps({"historias": [{"confesion": "a", "hace_mal": "b", "le_cuesta": "c", "notas": {k: 4 for k in ("personaje", "apuesta", "sorpresa", "te_toca", "se_ve")}}]})
+JUICIO = json.dumps({"pruebas": {}, "notas": {"personaje": 2}, "ordenes": ["más en juego"]})
+
+
 class Corto(Base):
     def _con(self, respuestas):
         c = ClaudeFalso(respuestas)
@@ -46,23 +50,23 @@ class Corto(Base):
                            "lineas": [{"quien": "narrador", "texto": f"línea {i}"} for i in range(6)]})
 
     def test_corto_completo(self):
-        c = self._con([self._base([{"id": "ana", "nombre": "Ana", "voz": "mujer_joven"}]), '{"calificacion": 8}',
+        c = self._con([CONTENIDO, self._base([{"id": "ana", "nombre": "Ana", "voz": "mujer_joven"}]), JUICIO, '{"calificacion": 8}',
                        json.dumps({"escenas": [{"linea": i} for i in range(1, 6)]})])
         spec = gf.escribir_ficcion("el taquero de las dos", "terror")
         self.assertEqual(spec["modo"], "terror")
         self.assertEqual(spec["voces"]["ana"], "mujer_joven")
         self.assertEqual(spec["voces"]["narrador"], "narrador_suspenso")
-        self.assertEqual(len(c.llamadas), 3)
+        self.assertEqual(len(c.llamadas), 5)
 
     def test_incompleto_pide_otra_vez_y_luego_falla(self):
-        c = self._con(['{"premisa": "p"}', "nada", "nada"])
+        c = self._con([CONTENIDO, '{"premisa": "p"}', "nada", "nada"])
         with self.assertRaises(ValueError):
             gf.escribir_ficcion("idea", "terror")
-        self.assertEqual(len(c.llamadas), 3, "paso 1 con su reintento interno y un segundo intento")
+        self.assertEqual(len(c.llamadas), 4, "contenido, y paso 1 con su reintento interno y un segundo intento")
 
     # antes fallaba, error #24
     def test_personajes_sin_id_no_tumban_el_corto(self):
-        self._con([self._base([{"nombre": "Ana", "voz": "mujer_joven"}]), '{"calificacion": 8}',
+        self._con([CONTENIDO, self._base([{"nombre": "Ana", "voz": "mujer_joven"}]), JUICIO, '{"calificacion": 8}',
                    json.dumps({"escenas": [{"linea": i} for i in range(1, 6)]})])
         spec = gf.escribir_ficcion("idea", "terror")  # hoy: KeyError 'id' después de pagar tres llamadas
         self.assertIn("narrador", spec["voces"])

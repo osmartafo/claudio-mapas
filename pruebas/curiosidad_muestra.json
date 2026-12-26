@@ -1,21 +1,24 @@
 {
- "titulo": "Esa tapita de tu guitarra no está de adorno 🎸",
- "descripcion": "prueba",
- "fuentes": [],
- "guion": "Esa tapita en la cabeza de tu guitarra no está de adorno. Y la razón es más ingeniosa de lo que crees. Debajo hay un engrane escondido. Cuando giras la llave, un tornillo sin fin mueve ese engrane. Pero aquí viene lo bueno. El engrane solo avanza si tú lo empujas. La cuerda jala con fuerza y no puede regresarlo. Por eso tu guitarra no se desafina sola. Este invento viene de Alemania en mil ochocientos veinte. Así que la próxima vez que veas esa tapita, ya sabes que no está de adorno.",
+ "titulo": "La bolsa de aire te salva porque se vacía",
+ "descripcion": "Mide hoy la distancia a tu volante. #autos #seguridad #curiosidades",
+ "fuentes": [
+  "https://www.nhtsa.gov/airbags",
+  "https://www.scientificamerican.com/article/how-do-airbags-work/",
+  "https://ownersmanual.hyundai.com/full_webhelp/NE1a/2025/en_US/topic_gvj_yyj_gcc.html"
+ ],
+ "guion": "Si hoy chocas de frente, la bolsa de aire se infla y se vacía antes de que entiendas que chocaste. Casi todos creen que te salva porque es una almohada. Pero contra una almohada llena, tu cabeza rebotaría. Sale del volante en menos de un veinteavo de segundo, más rápido que un parpadeo. Y por detrás tiene agujeros. Cuando tu cara llega, el gas se escapa por ahí, y eso es lo que te frena. Te salva porque se desinfla justo cuando llegas. Pero para salir así de rápido sale con violencia, y necesita veinticinco centímetros para abrirse. Si manejas pegado al volante, te agarra a medio inflar y te golpea. Mídelo hoy. Del centro del volante a tu pecho debe caber tu mano bien abierta y un poco más. Y ponte el cinturón, para que sigas ahí cuando se abra. Porque cuando entiendas que chocaste, ya se vació.",
  "latitud_media": 45,
  "modo": "curiosidades",
  "escenas": [
   {
-   "titulo": "No está de adorno",
    "tipo": "3d",
    "modelo": {
     "ambiente": "estudio",
     "objetos": [
      {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "coche",
+      "catalogo": "car_(automobile)",
+      "tamano": 4.5,
       "pos": [
        0,
        0,
@@ -23,22 +26,7 @@
       ],
       "rot": [
        0,
-       -15,
-       0
-      ]
-     },
-     {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
-      "pos": [
-       0.75,
        0,
-       0.1
-      ],
-      "rot": [
-       0,
-       20,
        0
       ]
      }
@@ -47,26 +35,26 @@
      {
       "t": 0,
       "pos": [
-       0.9,
-       1.0,
-       1.9
+       3.2,
+       1.7,
+       8.6
       ],
       "mira": [
        0,
-       0.55,
+       0.8,
        0
       ]
      },
      {
       "t": 1,
       "pos": [
-       0.6,
-       0.9,
-       1.4
+       2.6,
+       1.4,
+       7.0
       ],
       "mira": [
        0,
-       0.55,
+       0.8,
        0
       ]
      }
@@ -74,38 +62,196 @@
    }
   },
   {
-   "desde": "Y la razón",
+   "desde": "la bolsa de aire",
    "tipo": "3d",
    "modelo": {
     "ambiente": "estudio",
     "objetos": [
      {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
       "pos": [
        0,
-       0,
+       0.55,
        0
       ],
       "rot": [
        0,
-       -7,
+       0,
        0
       ]
      },
      {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
       "pos": [
-       0.75,
        0,
-       0.1
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       0.95,
+       1.05,
+       2.0
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.8,
+       0.98,
+       1.7
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.12,
+      "t1": 0.3,
+      "aparece": true
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Casi todos creen",
+   "tipo": "3d",
+   "titulo": "No es una almohada",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "almohada",
+      "catalogo": "pillow",
+      "tamano": 0.6,
+      "pos": [
+       0,
+       0,
+       0
       ],
       "rot": [
        0,
-       20,
+       15,
+       0
+      ],
+      "tinte": "#8A857C"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       0.6,
+       0.6,
+       1.2
+      ],
+      "mira": [
+       0,
+       0.12,
+       0
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.4,
+       0.45,
+       0.9
+      ],
+      "mira": [
+       0,
+       0.12,
+       0
+      ]
+     }
+    ],
+    "actos": [
+     {
+      "verbo": "cae",
+      "id": "almohada",
+      "alto": 0.6,
+      "t": 0.2
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Pero contra una",
+   "tipo": "3d",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "almohada",
+      "catalogo": "pillow",
+      "tamano": 0.6,
+      "pos": [
+       0,
+       0,
+       0
+      ],
+      "rot": [
+       0,
+       15,
+       0
+      ],
+      "tinte": "#8A857C"
+     },
+     {
+      "id": "pelota",
+      "catalogo": "ball",
+      "tamano": 0.18,
+      "pos": [
+       0,
+       0.2,
+       0
+      ],
+      "rot": [
+       0,
+       0,
        0
       ]
      }
@@ -114,335 +260,942 @@
      {
       "t": 0,
       "pos": [
-       -0.5,
-       1.15,
+       0.7,
+       0.55,
+       1.2
+      ],
+      "mira": [
+       0,
+       0.25,
+       0
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.55,
+       0.5,
        1.0
       ],
       "mira": [
        0,
-       0.95,
-       0
-      ]
-     },
-     {
-      "t": 1,
-      "pos": [
-       -0.3,
-       1.1,
-       0.75
-      ],
-      "mira": [
-       0,
-       0.95,
-       0
-      ]
-     }
-    ]
-   }
-  },
-  {
-   "desde": "Debajo hay",
-   "tipo": "3d",
-   "modelo": {
-    "ambiente": "estudio",
-    "objetos": [
-     {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
-      "pos": [
-       0,
-       0,
-       0
-      ],
-      "rot": [
-       0,
-       1,
-       0
-      ]
-     },
-     {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
-      "pos": [
-       0.75,
-       0,
-       0.1
-      ],
-      "rot": [
-       0,
-       20,
-       0
-      ]
-     }
-    ],
-    "camara": [
-     {
-      "t": 0,
-      "pos": [
-       0.35,
-       0.6,
-       1.1
-      ],
-      "mira": [
-       0,
-       0.45,
-       0
-      ]
-     },
-     {
-      "t": 1,
-      "pos": [
        0.25,
-       0.6,
-       0.85
-      ],
-      "mira": [
-       0,
-       0.45,
        0
       ]
+     }
+    ],
+    "actos": [
+     {
+      "verbo": "cae",
+      "id": "pelota",
+      "alto": 0.6,
+      "rebote": 0.35,
+      "t": 0.2
      }
     ]
    }
   },
   {
-   "desde": "Cuando giras",
+   "desde": "Sale del volante",
    "tipo": "3d",
+   "cifra": "1/20 de segundo",
    "modelo": {
     "ambiente": "estudio",
     "objetos": [
      {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
       "pos": [
-       0,
-       0,
-       0
-      ],
-      "rot": [
-       0,
-       9,
-       0
-      ]
-     },
-     {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
-      "pos": [
-       0.75,
-       0,
-       0.1
-      ],
-      "rot": [
-       0,
-       20,
-       0
-      ]
-     }
-    ],
-    "camara": [
-     {
-      "t": 0,
-      "pos": [
-       1.4,
-       1.4,
-       2.2
-      ],
-      "mira": [
-       0.2,
-       0.5,
-       0
-      ]
-     },
-     {
-      "t": 1,
-      "pos": [
-       1.0,
-       1.2,
-       1.8
-      ],
-      "mira": [
-       0.2,
-       0.5,
-       0
-      ]
-     }
-    ]
-   }
-  },
-  {
-   "desde": "Pero aquí",
-   "titulo": "Aquí viene lo bueno",
-   "tipo": "3d",
-   "modelo": {
-    "ambiente": "estudio",
-    "objetos": [
-     {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
-      "pos": [
-       0,
-       0,
-       0
-      ],
-      "rot": [
-       0,
-       17,
-       0
-      ]
-     },
-     {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
-      "pos": [
-       0.75,
-       0,
-       0.1
-      ],
-      "rot": [
-       0,
-       20,
-       0
-      ]
-     }
-    ],
-    "camara": [
-     {
-      "t": 0,
-      "pos": [
-       0.9,
-       1.0,
-       1.9
-      ],
-      "mira": [
        0,
        0.55,
        0
-      ]
-     },
-     {
-      "t": 1,
-      "pos": [
-       0.6,
-       0.9,
-       1.4
-      ],
-      "mira": [
-       0,
-       0.55,
-       0
-      ]
-     }
-    ]
-   }
-  },
-  {
-   "desde": "El engrane solo",
-   "titulo": "Solo avanza",
-   "tipo": "3d",
-   "modelo": {
-    "ambiente": "estudio",
-    "objetos": [
-     {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
-      "pos": [
-       0,
-       0,
-       0
       ],
       "rot": [
        0,
-       25,
+       0,
        0
       ]
      },
      {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
       "pos": [
-       0.75,
        0,
-       0.1
+       0.76,
+       -0.3
       ],
       "rot": [
+       90,
        0,
-       20,
        0
-      ]
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
      }
     ],
     "camara": [
      {
       "t": 0,
       "pos": [
-       -0.5,
        1.15,
-       1.0
+       0.95,
+       1.25
       ],
       "mira": [
-       0,
-       0.95,
-       0
+       0.02,
+       0.76,
+       0.1
       ]
      },
      {
       "t": 1,
       "pos": [
-       -0.3,
-       1.1,
+       0.95,
+       0.88,
+       1.05
+      ],
+      "mira": [
+       0.02,
+       0.76,
+       0.1
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.12,
+      "t1": 0.3,
+      "aparece": true
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Y por detrás",
+   "tipo": "3d",
+   "titulo": "Tiene agujeros",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     },
+     {
+      "id": "a1",
+      "forma": "esfera",
+      "radio": 0.032,
+      "pos": [
+       0.12,
+       0.86,
+       0.06
+      ],
+      "color": "#08080A"
+     },
+     {
+      "id": "a-1",
+      "forma": "esfera",
+      "radio": 0.032,
+      "pos": [
+       -0.12,
+       0.86,
+       0.06
+      ],
+      "color": "#08080A"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       0.75,
+       1.35,
+       -0.75
+      ],
+      "mira": [
+       0,
+       0.82,
+       0.08
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.55,
+       1.2,
+       -0.55
+      ],
+      "mira": [
+       0,
+       0.82,
+       0.08
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Cuando tu cara",
+   "tipo": "3d",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     },
+     {
+      "id": "casco",
+      "catalogo": "helmet",
+      "tamano": 0.28,
+      "pos": [
+       0,
+       0.64,
+       0.85
+      ],
+      "rot": [
+       0,
+       180,
+       0
+      ]
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       1.95,
+       1.05,
+       1.35
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.36
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       1.75,
+       1.0,
+       1.2
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.36
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.2,
+      "t1": 0.95,
+      "escala": 0.72
+     },
+     {
+      "id": "casco",
+      "t0": 0.1,
+      "t1": 0.6,
+      "mover": [
+       0,
+       0,
+       -0.32
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Te salva porque se",
+   "tipo": "3d",
+   "titulo": "Se está vaciando",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       0.95,
+       1.05,
+       2.0
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.8,
+       0.98,
+       1.7
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.2,
+      "t1": 0.95,
+      "escala": 0.72
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Pero para salir",
+   "tipo": "3d",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       -1.15,
+       0.95,
+       1.25
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.1
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       -0.95,
+       0.88,
+       1.05
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.1
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.12,
+      "t1": 0.3,
+      "aparece": true
+     }
+    ]
+   }
+  },
+  {
+   "desde": "necesita veinticinco",
+   "tipo": "3d",
+   "cifra": "25 cm",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "regla",
+      "forma": "caja",
+      "tam": [
+       0.03,
+       0.012,
+       0.25
+      ],
+      "pos": [
+       0,
+       0.76,
+       0.16
+      ],
+      "color": "#FFC24A",
+      "material": "plastico"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       1.15,
+       1.0,
        0.75
       ],
       "mira": [
        0,
+       0.76,
+       0.14
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       1.0,
+       0.94,
+       0.62
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.14
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Si manejas pegado",
+   "tipo": "3d",
+   "titulo": "Te golpea",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
+      "pos": [
+       0,
+       0.76,
+       0.14
+      ],
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
+      ],
+      "color": "#8E8A82",
+      "material": "tela"
+     },
+     {
+      "id": "casco",
+      "catalogo": "helmet",
+      "tamano": 0.28,
+      "pos": [
+       0,
+       0.64,
+       0.3
+      ],
+      "rot": [
+       0,
+       180,
+       0
+      ]
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       1.6,
+       0.98,
+       0.95
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.3
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       1.4,
+       0.92,
+       0.8
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.3
+      ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.12,
+      "t1": 0.3,
+      "aparece": true
+     },
+     {
+      "id": "casco",
+      "t0": 0.14,
+      "t1": 0.3,
+      "mover": [
+       0,
+       0.05,
+       0.5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Mídelo hoy",
+   "tipo": "3d",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
+      "pos": [
+       0,
+       0.55,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
+      "pos": [
+       0,
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
        0.95,
-       0
+       1.05,
+       2.0
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.8,
+       0.98,
+       1.7
+      ],
+      "mira": [
+       0,
+       0.74,
+       0.05
       ]
      }
     ]
    }
   },
   {
-   "desde": "Por eso tu",
+   "desde": "tu mano bien",
    "tipo": "3d",
+   "cifra": "25 cm",
    "modelo": {
     "ambiente": "estudio",
     "objetos": [
      {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
       "pos": [
        0,
-       0,
+       0.55,
        0
       ],
       "rot": [
        0,
-       33,
+       0,
        0
       ]
      },
      {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
       "pos": [
-       0.75,
        0,
-       0.1
+       0.76,
+       -0.3
+      ],
+      "rot": [
+       90,
+       0,
+       0
+      ],
+      "color": "#23262C",
+      "material": "plastico"
+     },
+     {
+      "id": "regla",
+      "forma": "caja",
+      "tam": [
+       0.03,
+       0.012,
+       0.25
+      ],
+      "pos": [
+       0,
+       0.76,
+       0.16
+      ],
+      "color": "#FFC24A",
+      "material": "plastico"
+     }
+    ],
+    "camara": [
+     {
+      "t": 0,
+      "pos": [
+       0.9,
+       1.1,
+       0.8
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.14
+      ]
+     },
+     {
+      "t": 1,
+      "pos": [
+       0.65,
+       0.98,
+       0.6
+      ],
+      "mira": [
+       0,
+       0.76,
+       0.14
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "desde": "Y ponte el",
+   "tipo": "3d",
+   "titulo": "Cinturón siempre",
+   "modelo": {
+    "ambiente": "estudio",
+    "objetos": [
+     {
+      "id": "coche",
+      "catalogo": "car_(automobile)",
+      "tamano": 4.5,
+      "pos": [
+       0,
+       0,
+       0
       ],
       "rot": [
        0,
-       20,
+       0,
        0
       ]
      }
@@ -451,26 +1204,26 @@
      {
       "t": 0,
       "pos": [
-       0.35,
-       0.6,
-       1.1
+       -3.4,
+       1.6,
+       8.2
       ],
       "mira": [
        0,
-       0.45,
+       0.8,
        0
       ]
      },
      {
       "t": 1,
       "pos": [
-       0.25,
-       0.6,
-       0.85
+       -2.8,
+       1.4,
+       6.8
       ],
       "mira": [
        0,
-       0.45,
+       0.8,
        0
       ]
      }
@@ -478,108 +1231,60 @@
    }
   },
   {
-   "desde": "Este invento",
+   "desde": "Porque cuando entiendas",
    "tipo": "3d",
    "modelo": {
     "ambiente": "estudio",
     "objetos": [
      {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "volante",
+      "catalogo": "steering_wheel",
+      "tamano": 0.42,
       "pos": [
        0,
-       0,
+       0.55,
        0
       ],
       "rot": [
        0,
-       41,
+       0,
        0
       ]
      },
      {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
+      "id": "columna",
+      "forma": "cilindro",
+      "radio": 0.05,
+      "alto": 0.5,
       "pos": [
-       0.75,
        0,
-       0.1
+       0.76,
+       -0.3
       ],
       "rot": [
+       90,
        0,
-       20,
        0
-      ]
-     }
-    ],
-    "camara": [
-     {
-      "t": 0,
-      "pos": [
-       1.4,
-       1.4,
-       2.2
       ],
-      "mira": [
-       0.2,
-       0.5,
-       0
-      ]
+      "color": "#23262C",
+      "material": "plastico"
      },
      {
-      "t": 1,
-      "pos": [
-       1.0,
-       1.2,
-       1.8
-      ],
-      "mira": [
-       0.2,
-       0.5,
-       0
-      ]
-     }
-    ]
-   }
-  },
-  {
-   "desde": "Así que",
-   "titulo": "Ya sabes",
-   "tipo": "3d",
-   "modelo": {
-    "ambiente": "estudio",
-    "objetos": [
-     {
-      "id": "guitarra",
-      "catalogo": "guitar",
-      "tamano": 1.1,
+      "id": "bolsa",
+      "forma": "esfera",
+      "radio": 0.19,
       "pos": [
        0,
-       0,
-       0
+       0.76,
+       0.14
       ],
-      "rot": [
-       0,
-       49,
-       0
-      ]
-     },
-     {
-      "id": "libro",
-      "catalogo": "book",
-      "tamano": 0.35,
-      "pos": [
-       0.75,
-       0,
-       0.1
+      "aplastar": [
+       1.25,
+       1.25,
+       0.62
       ],
-      "rot": [
-       0,
-       20,
-       0
-      ]
+      "color": "#8E8A82",
+      "material": "tela"
      }
     ],
     "camara": [
@@ -588,26 +1293,34 @@
       "pos": [
        0.9,
        1.0,
-       1.9
+       2.1
       ],
       "mira": [
        0,
-       0.55,
-       0
+       0.76,
+       0.1
       ]
      },
      {
       "t": 1,
       "pos": [
        0.6,
-       0.9,
-       1.4
+       0.92,
+       1.6
       ],
       "mira": [
        0,
-       0.55,
-       0
+       0.76,
+       0.1
       ]
+     }
+    ],
+    "animar": [
+     {
+      "id": "bolsa",
+      "t0": 0.12,
+      "t1": 0.3,
+      "aparece": true
      }
     ]
    }

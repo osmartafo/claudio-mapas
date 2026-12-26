@@ -5,6 +5,7 @@ sin llaves ni tokens. Un servidor web mínimo los muestra en
   /salud     si el bot está vivo y si está produciendo un video en este momento
   /errores   la lista de errores, en JSON. Solo con la clave de la variable STORY_MONITOR_CLAVE:
              /errores?clave=LA_CLAVE o el encabezado X-Clave. Sin esa variable, /errores no existe.
+  /diagnostico  la revisión completa de servicios y piezas (story/salud.py), con la misma clave
 Para que se vea desde fuera, en Railway hay que generar un dominio público para el servicio
 (Settings, Networking, Generate Domain). Una tarea programada lo lee cada 48 horas y corrige el código.
 """
@@ -192,6 +193,9 @@ class _Web(BaseHTTPRequestHandler):
                         "errores_guardados": len(_leer())})
         elif ruta == "/errores" and self._con_clave():
             self._json(_leer())
+        elif ruta == "/diagnostico" and self._con_clave():
+            from . import salud
+            self._json(salud.revisar())
         else:
             self._json({"error": "no existe"}, 404)
 

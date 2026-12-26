@@ -240,6 +240,9 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
     else:
         texto += "\n\nMapas de Natural Earth y NASA Blue Marble, relieve de AWS Terrain Tiles. Música original de " + marca.NOMBRE.title() + "."
     open(f"{carpeta}/descripcion.txt", "w").write(texto)
+    if not previa:
+        from . import gasto
+        gasto.video()
     return video, texto
 
 
@@ -266,13 +269,11 @@ def revisar_final(video, duracion, hasta=None):
         if "audio" not in {x["codec_type"] for x in d.get("streams", [])}:
             problemas.append("no tiene audio")
             graves.append("no tiene audio")
-        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-t", f"{hasta or duracion:.2f}", "-i", video, "-vf", "blackdetect=d=1.5:pix_th=0.06",
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-t", f"{hasta or duracion:.2f}", "-i", video, "-vf", "blackdetect=d=1.5:pix_th=0.06,freezedetect=n=0.002:d=1.5",
                             "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, timeout=600)
         negros = [l for l in r.stderr.splitlines() if "black_start" in l]
         # imagen congelada (cámara trabada o toma perdida): más de 1.5 s sin cambio antes del final
-        rf = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-t", f"{hasta or duracion:.2f}", "-i", video, "-vf",
-                             "freezedetect=n=0.002:d=1.5", "-an", "-f", "null", "-"], capture_output=True, text=True, timeout=600)
-        congelados = [l for l in rf.stderr.splitlines() if "freeze_start" in l]
+        congelados = [l for l in r.stderr.splitlines() if "freeze_start" in l]
         if congelados:
             problemas.append(f"{len(congelados)} tramos con la imagen congelada de más de 1.5 s")
         if negros:

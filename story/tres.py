@@ -96,11 +96,12 @@ def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
         preparar()
         listos = set()
         if not motor and not modelo.get("_reexpuesta"):  # los motores y los lugares de amor ya traen su luz probada
-            listos = {0, n // 2, n - 1}
-            k = ajuste_luz([cuadro(i) for i in sorted(listos)])
-            if k:
+            for _ in range(4):
+                listos = {0, n // 2, n - 1}
+                k = ajuste_luz([cuadro(i) for i in sorted(listos)])
+                if not k or _ == 3:  # tres correcciones como mucho
+                    break
                 modelo = dict(modelo, exposicion=round((modelo.get("exposicion") or (0.9 if not modelo.get("ambiente") else 0.85)) * k, 3))
-                listos = set()
                 pag.goto(_url())
                 pag.wait_for_function("window.listo === true", timeout=30000)
                 preparar()

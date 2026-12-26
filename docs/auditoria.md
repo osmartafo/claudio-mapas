@@ -475,3 +475,18 @@ quitar el `@unittest.expectedFailure` de esa prueba.
 - **Terror, pendiente.** Sigue con los mismos muñecos de caricatura y con objetos hechos de figuras simples (el trompo es un cilindro). Rompe la
   regla de estilo del canal. El camino natural es hacer lo mismo que en amor.
 - **3D.** El servidor local de archivos solo aceptaba 5 conexiones a la vez y algunas escenas con muchos modelos se caían. Corregido.
+
+---
+
+## Cambios del 26 de diciembre de 2026
+
+- **Tres motores nuevos** (`story/motores.py`, `assets/motores/`): lugares completos (calle, mar, jardín, pueblo), un monitor que escribe una
+  frase y palabras de gelatina, pastel o plastilina. Máximo dos escenas por video (`STORY_MUNDOS_MAX`), porque sin tarjeta gráfica son lentas.
+- **Dibujo 3D tolerante.** Una escena que falla se repite sola una vez; si vuelve a fallar se cubre con otra, sin perder las demás. La luz se
+  revisa con tres cuadros antes de dibujar la toma. Los barnices de espejo ya no queman la imagen en blanco.
+- **Autodiagnóstico** (`story/salud.py`, `/salud`): revisa servicios y piezas, repara lo que no necesita permiso y explica lo demás paso a paso.
+  Se corre solo cada 6 horas (`STORY_SALUD_HORAS`, 0 lo apaga) y solo escribe cuando algo cambia. `/diagnostico` en la web pide `STORY_MONITOR_CLAVE`.
+- **Piloto.** Antes de pagar un guion revisa saldo, voz y disco; si algo falta, avisa una vez y sigue solo cuando se arregla. Un video fallido se
+  reintenta una vez a los 15 minutos con lo ya pagado. Si el bot se reinicia antes de publicar, retoma el video solo.
+- **Gasto** (`story/gasto.py`): cuenta aproximada de Claude y de letras de voz por mes. Curiosidades busca 2 veces en vez de 3.
+- **Pendiente:** terror sigue con muñecos y figuras simples.

@@ -92,6 +92,16 @@ def _acceso():
     raise RuntimeError(f"Google dijo {d.get('error_description') or d.get('error')}. Vuelve a conectar con /youtube")
 
 
+MAX_DIA = int(os.environ.get("YOUTUBE_MAX_DIA", "6"))  # la cuota gratis de la API alcanza para unas 6 subidas al día
+
+
+def dia_cuota():
+    """El día de la cuota de YouTube: Google la reinicia a medianoche en California, no en México ni en UTC."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
+
+
 def canal(token=None):
     token = token or _acceso()
     r = requests.get("https://www.googleapis.com/youtube/v3/channels", params={"part": "snippet", "mine": "true"},

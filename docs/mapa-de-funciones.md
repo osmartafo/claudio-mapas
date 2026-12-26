@@ -114,6 +114,8 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
   `_sin_figuras`, `_resolver_broll`, `camara`, `dibujar`, `eventos`, `foto`, `render` → ffmpeg por tubería).
 - `ficcion.py`: `Corto(Short)` para terror y amor: sets, tiempos por línea, personajes que hablan, pantallas de
   celular, subtítulos por género, tarjeta final. `_resolver_broll` está vacío.
+- `salud.py`: autodiagnóstico, reparaciones y pasos para el dueño (`/salud`). `gasto.py`: cuenta aproximada del mes.
+- `motores.py`: catálogo cerrado de lugares y objetos vivos que se dibujan con las páginas de `assets/motores`.
 - `tres.py`: servidor local de `assets/tres`, `render_escenas` (Playwright + Chromium, un JPEG por cuadro),
   `render_paralelo` (ProcessPoolExecutor con `spawn`).
 - `catalogo.py`: índice de Objaverse (HuggingFace) en `/data/objaverse` o `datos_locales/objaverse`;

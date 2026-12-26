@@ -61,7 +61,11 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
 
 
 def preparar_simulacion():
-    from story import guionista, guion_ficcion, voz, motor
+    from story import ajustes, bot, guionista, guion_ficcion, voz, motor
+    # datos propios de esta corrida: con los de otro día, el filtro anticopia rechaza el guion de muestra por repetido
+    ajustes.CARPETA, ajustes.ARCHIVO = SALIDA, os.path.join(SALIDA, "ajustes.json")
+    bot._HECHOS = os.path.join(SALIDA, "hechos.json")
+    os.environ["STORY_HECHOS"] = bot._HECHOS
     guionista._llamar = claude_falso
 
     class _Bloque:

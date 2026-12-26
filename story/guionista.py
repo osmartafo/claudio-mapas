@@ -21,7 +21,7 @@ import unicodedata
 from json_repair import repair_json
 import anthropic
 
-from . import anticopia, motores, revisor
+from . import anticopia, gasto, motores, revisor
 from .revisor import ESCENAS_MIN
 
 MODELO = os.environ.get("STORY_MODELO", "claude-haiku-5-5")
@@ -262,13 +262,13 @@ def _una_llamada(cliente, sistema, contenido, max_tokens, buscar, busquedas):
         params["extra_body"] = {"output_config": {"effort": os.environ.get("STORY_ESFUERZO", "low")}}
     try:
         with cliente.messages.stream(**params) as flujo:
-            return flujo.get_final_message()
+            return gasto.claude(MODELO, flujo.get_final_message())
     except anthropic.BadRequestError as err:
         if "extra_body" in params and ("effort" in str(err) or "output_config" in str(err)):
             _ESFUERZO_OK["valor"] = False
             params.pop("extra_body")
             with cliente.messages.stream(**params) as flujo:
-                return flujo.get_final_message()
+                return gasto.claude(MODELO, flujo.get_final_message())
         raise
 
 
@@ -422,7 +422,7 @@ def investigar(tema, modo="mapas", cliente=None, pres=None, busquedas=None):
     cliente = cliente or _cliente()
     pres = pres or _presupuesto(tema)
     var = "STORY_BUSQUEDAS_CURIOSIDAD" if modo == "curiosidades" else "STORY_BUSQUEDAS"
-    busquedas = busquedas or int(os.environ.get(var, "3"))
+    busquedas = busquedas or int(os.environ.get(var, "2" if modo == "curiosidades" else "3"))
     tipo = "una curiosidad de objetos, cuerpo, naturaleza o vida diaria" if modo == "curiosidades" else "historia y geografía con mapas"
     datos, r = _pedir(cliente, pres, PROMPT_INVESTIGACION, f"Tema del video ({tipo}): {tema}", 4000, "investigación",
                       buscar=True, busquedas=busquedas)

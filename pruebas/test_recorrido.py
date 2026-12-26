@@ -9,7 +9,7 @@ from story import bot, ajustes, charla, guionista
 
 COMANDOS = {"start": bot.inicio, "ayuda": bot.ayuda, "ideas": bot.cmd_ideas, "video": bot.cmd_video, "horizontal": bot.cmd_horizontal,
             "formato": bot.cmd_formato, "estado": bot.ver_estado, "youtube": bot.cmd_youtube, "estilo": bot.cmd_estilo, "tiktok": bot.cmd_tiktok,
-            "esqueleto": bot.cmd_esqueleto, "auditar": bot.cmd_auditar, "piloto": bot.cmd_piloto}
+            "esqueleto": bot.cmd_esqueleto, "auditar": bot.cmd_auditar, "piloto": bot.cmd_piloto, "salud": bot.cmd_salud}
 CON_TEMA = {"video", "horizontal", "esqueleto", "auditar"}
 
 
@@ -38,7 +38,10 @@ class Recorrido(BaseBot):
             self.publicados.append(tuple(destinos))
             return ["ok"], []
         esq = {"titulo": "t", "gancho": "g", "escaleta": ["a", "b"], "calificacion": 7, "problemas": [], "funciona": [], "guion": "uno dos"}
-        for p in (mock.patch.object(bot, "hacer_video", side_effect=hacer), mock.patch.object(bot, "publicar_en", side_effect=publicar),
+        rev = [{"id": "disco", "nombre": "Disco", "estado": "mal", "detalle": "lleno", "titulo": "Lleno", "pasos": ["Toca"], "reparar": r}
+               for r in bot.salud.BOTON]
+        for p in (mock.patch.object(bot.salud, "revisar", return_value=rev), mock.patch.object(bot.salud, "autorreparar", return_value=["algo"]),
+                  mock.patch.object(bot.salud, "reparar", return_value="Listo"), mock.patch.object(bot, "hacer_video", side_effect=hacer), mock.patch.object(bot, "publicar_en", side_effect=publicar),
                   mock.patch.object(bot.youtube, "subir", return_value="https://youtu.be/x"),
                   mock.patch.object(bot.youtube, "tiene_cliente", return_value=True),
                   mock.patch.object(bot.youtube, "enlace_conexion", return_value="https://accounts.google.com/x"),

@@ -8,12 +8,13 @@ from zoneinfo import ZoneInfo
 
 from telegram import (Update, InlineKeyboardButton as Boton, InlineKeyboardMarkup as Botones,
                       ReplyKeyboardMarkup, BotCommand)
+from telegram.error import BadRequest, NetworkError
 from telegram.constants import ParseMode, ChatAction
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, ContextTypes, filters
 
 from .fabrica import hacer_video, modo_de, fallas_graves, _previa
 from . import generos
-from . import guionista, youtube, facebook, charla, ajustes, monitor, estilos, looks, tiktok, marca
+from . import guionista, youtube, facebook, charla, ajustes, monitor, estilos, looks, tiktok, marca, salud, gasto
 from .datos import guardar_json
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -155,13 +156,14 @@ def limpio(err):
 
 def explica(err):
     t = limpio(err)
-    if "credit balance is too low" in t:
-        return "💳 Tu cuenta de Claude API se quedó sin saldo. Recarga en platform.claude.com, en Billing."
-    if "authentication" in t.lower() or "invalid x-api-key" in t.lower():
-        return "🔑 La llave de Claude no es válida. Revisa ANTHROPIC_API_KEY en Railway."
-    if "elevenlabs" in t.lower() and ("quota" in t.lower() or "credits" in t.lower() or "401" in t):
-        return "🎙️ ElevenLabs rechazó la voz. Revisa tus créditos o la llave ELEVENLABS_API_KEY."
+    conocido = salud.receta(t)
+    if conocido:
+        return f"🩺 <b>{e(conocido[0])}</b>\n\n{pasos_html(conocido[1])}"
     return f"⚠️ Algo falló\n<code>{e(type(err).__name__)}: {e(t[:400])}</code>"
+
+
+def pasos_html(pasos):
+    return "\n".join(f"{i}. {e(p)}" for i, p in enumerate(pasos, 1))
 
 
 def barra(fraccion, largo=12):
@@ -288,13 +290,8 @@ async def menu_estilo(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------- piloto automático ----------------
-YT_MAX_DIA = int(os.environ.get("YOUTUBE_MAX_DIA", "6"))  # la cuota gratis de la API alcanza para unas 6 subidas al día
+YT_MAX_DIA, dia_youtube = youtube.MAX_DIA, youtube.dia_cuota
 NOMBRES_DESTINO = {"fb": "📘 Facebook", "ig": "📸 Instagram", "yt": "▶️ YouTube", "tt": "🎵 TikTok"}
-
-
-def dia_youtube():
-    """El día de la cuota de YouTube: Google la reinicia a medianoche en California, no en México ni en UTC."""
-    return datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m-%d")
 
 
 def destinos_piloto(p):
@@ -469,20 +466,56 @@ async def piloto_ciclo(app: Application):
             minuto = ahora.hour * 60 + ahora.minute
             # el turno más reciente que ya llegó (con hasta 90 minutos de tolerancia si había otro video en curso)
             vencidos = [m for m in ajustes.horario(p["por_dia"]) if 0 <= minuto - m <= 90]
-            if p["activo"] and p["chat"] and vencidos and not cola.locked():
-                clave = ahora.strftime("%Y-%m-%d ") + f"{vencidos[-1] // 60}:{vencidos[-1] % 60:02d}"
-                if clave not in p["ultimo"]:
+            if p["activo"] and p["chat"] and not cola.locked():
+                clave = ahora.strftime("%Y-%m-%d ") + f"{vencidos[-1] // 60}:{vencidos[-1] % 60:02d}" if vencidos else None
+                pendiente = p["reintento"] if isinstance(p["reintento"], dict) else None
+                # en segundo plano: publicar (Instagram puede tardar una hora) no detiene los siguientes turnos
+                if clave and clave not in p["ultimo"]:
                     ajustes.fijar_piloto(ultimo=dict(list(p["ultimo"].items())[-40:], **{clave: "hecho"}))
-                    # en segundo plano: publicar (Instagram puede tardar una hora) no detiene los siguientes turnos
-                    _en_fondo(piloto_uno(app, p["chat"]))
+                    _en_fondo(_turno_piloto(app, p["chat"], clave))
+                elif pendiente and time.time() >= pendiente.get("desde", 0):
+                    ajustes.fijar_piloto(reintento=None)
+                    _en_fondo(_turno_piloto(app, p["chat"], tema=pendiente.get("tema"), intentos=pendiente.get("intentos", 0)))
         except Exception:
             logging.exception("piloto")
         await asyncio.sleep(60)
 
 
-async def piloto_uno(app: Application, chat):
-    """Un video completo sin intervención: tema nuevo, producción y publicación."""
+REINTENTO_SEG, ESPERA_SEG = 900, 1800
+
+
+async def _algo_impide():
+    """El problema que impediría terminar un video (sin saldo, sin voz, sin disco), revisado antes de pagar el guion."""
+    return await asyncio.to_thread(salud.listo_para_producir)
+
+
+async def _turno_piloto(app, chat, clave=None, tema=None, intentos=0):
+    """Un turno del piloto. Si algo impide terminar el video no gasta nada: avisa una vez qué hacer, vuelve a revisar cada
+    media hora y sigue solo en cuanto se arregla."""
+    impide = await _algo_impide()
     p = ajustes.piloto()
+    if impide:
+        ajustes.fijar_piloto(espera=impide["id"], reintento=p["reintento"] or
+                             {"tema": tema, "desde": int(time.time()) + ESPERA_SEG, "intentos": intentos})
+        if p["espera"] != impide["id"]:
+            await app.bot.send_message(
+                chat, f"🤖 <b>Detuve el piloto antes de gastar</b>\n\n🔴 {e(impide['nombre'])}: {e(impide['detalle'])}\n\n{pasos_html(impide['pasos'])}"
+                      "\n\n<i>Reviso cada media hora. En cuanto quede, sigo solo.</i>", parse_mode=ParseMode.HTML,
+                reply_markup=Botones([[Boton("🩺 Revisar salud", callback_data="sal:ver")]]))
+        return
+    if p["espera"]:
+        ajustes.fijar_piloto(espera=None)
+    bien = await (piloto_uno(app, chat, tema, intentos) if tema else piloto_uno(app, chat))
+    if bien is False and clave:
+        ajustes.fijar_piloto(ultimo=dict(ajustes.piloto()["ultimo"], **{clave: "falló"}))
+
+
+async def piloto_uno(app: Application, chat, tema=None, intentos=0):
+    """Un video completo sin intervención: tema nuevo, producción y publicación. Con tema retoma uno que quedó a medias,
+    reusando el guion y la voz que ya se pagaron. Regresa False si no se pudo hacer."""
+    p = ajustes.piloto()
+    if tema:
+        return await _piloto_con_tema(app, chat, p, tema, intentos, retoma=True)
     hechos_antes = ajustes.temas_hechos()
     usados = set(hechos_antes) | set(ajustes.ideas_dadas())
     # primero la reserva de ideas que ya se pagaron; solo si se acabó se le piden más a la IA (una llamada rinde varios días)
@@ -511,24 +544,29 @@ async def piloto_uno(app: Application, chat):
             tema = random.choice(curios if curios and random.random() < 0.7 else libres)
     if not tema:
         await app.bot.send_message(chat, "🤖 El piloto no encontró un tema nuevo esta vez. Lo intento en la siguiente hora programada.")
-        return
+        return None
     ajustes.anotar_tema(tema)
-    aviso = await app.bot.send_message(chat, f"🤖 <b>Piloto automático</b>\nProduciendo <b>{e(tema)}</b>…", parse_mode=ParseMode.HTML)
-    ajustes.fijar_piloto(en_curso={"tema": tema, "desde": int(time.time())})  # si el bot se reinicia a la mitad, al volver avisa
+    return await _piloto_con_tema(app, chat, p, tema, intentos)
+
+
+async def _piloto_con_tema(app, chat, p, tema, intentos=0, retoma=False):
+    aviso = await app.bot.send_message(chat, f"🤖 <b>Piloto automático</b>\n{'Retomando' if retoma else 'Produciendo'} <b>{e(tema)}</b>…", parse_mode=ParseMode.HTML)
+    # si el bot se reinicia a la mitad, al volver sabe qué hacía y si ya había empezado a publicar
+    ajustes.fijar_piloto(en_curso={"tema": tema, "desde": int(time.time()), "fase": "haciendo", "intentos": intentos})
     try:
-        await _piloto_producir(app, chat, p, tema, aviso)
+        return await _piloto_producir(app, chat, p, tema, aviso, intentos, retoma)
     finally:
         if not asyncio.current_task().cancelling():  # al apagarse el bot se conserva la nota
             ajustes.fijar_piloto(en_curso=None)
 
 
-async def _piloto_producir(app, chat, p, tema, aviso):
+async def _piloto_producir(app, chat, p, tema, aviso, intentos=0, retoma=False):
     async with cola:
         estado["ahora"], estado["inicio"] = tema, time.time()
         monitor.estado_bot["ahora"] = tema
         try:
             try:
-                video, texto = await hacer_con_limite(tema, False, lambda *a: None, True, ajustes.estilo(chat))
+                video, texto = await hacer_con_limite(tema, False, lambda *a: None, not retoma, ajustes.estilo(chat))
             except VideoTrabado:
                 raise  # el hilo trabado sigue vivo: otro intento correría junto a él
             except Exception:
@@ -540,11 +578,17 @@ async def _piloto_producir(app, chat, p, tema, aviso):
                 video, texto = await hacer_con_limite(tema, False, lambda *a: None, False, ajustes.estilo(chat))
         except Exception as err:
             logging.exception("piloto video")
-            await aviso.edit_text(f"🤖 <b>{e(tema)}</b>\n\n{explica(err)}", parse_mode=ParseMode.HTML)
-            return
+            # una vez más, más tarde y con lo ya pagado: muchos fallos son cortes de red o un servicio saturado
+            otra = intentos < 1 and not isinstance(err, VideoTrabado) and ajustes.piloto()["activo"]
+            if otra:
+                ajustes.fijar_piloto(reintento={"tema": tema, "desde": int(time.time()) + REINTENTO_SEG, "intentos": intentos + 1})
+            await aviso.edit_text(f"🤖 <b>{e(tema)}</b>\n\n{explica(err)}" + ("\n\n🔁 Lo intento solo una vez más en 15 minutos." if otra else ""),
+                                  parse_mode=ParseMode.HTML)
+            return False
         finally:
             estado["ahora"] = None
             monitor.estado_bot["ahora"] = None
+    ajustes.fijar_piloto(en_curso={"tema": tema, "desde": int(time.time()), "fase": "entregando", "intentos": intentos})
     contador["video"] += 1
     n = contador["video"]
     hechos[n] = (video, texto, tema, False)
@@ -658,6 +702,7 @@ async def ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "📐 <b>Formato.</b> Vertical para Shorts y Reels, horizontal para YouTube normal\n"
         "🎨 <b>Estilo.</b> Elige tipo, look, forma de narrar y voz, o déjalo en automático\n"
         "🤖 <b>Piloto automático.</b> Hago y publico videos solo, a las horas que elijas\n"
+        "🩺 <b>/salud</b> revisa Claude, voces, redes, disco y dibujo; arregla lo que puede y te dice los pasos de lo demás\n"
         "🚀 <b>Redes.</b> Al terminar cada video aparece el botón para publicarlo en Facebook e Instagram\n\n"
         "Cada video tarda desde unos minutos hasta más de media hora; los mapas en relieve son los más tardados. "
         "Mientras, puedes seguir platicando conmigo.",
@@ -677,8 +722,83 @@ async def ver_estado(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     fmt = "Horizontal 16:9" if es_horizontal(chat) else "Vertical 9:16"
     fb = "conectados ✅" if facebook.configurado() else "sin conectar"
     await update.effective_message.reply_text(
-        f"<b>📊 Estado</b>\n\n{ahora}{fila}\n📐 Formato {fmt}\n📘 Facebook e Instagram {fb}\n🎞️ Videos de esta sesión {contador['video']}",
-        parse_mode=ParseMode.HTML)
+        f"<b>📊 Estado</b>\n\n{ahora}{fila}\n📐 Formato {fmt}\n📘 Facebook e Instagram {fb}\n🎞️ Videos hechos {contador['video']}\n{texto_gasto()}",
+        parse_mode=ParseMode.HTML, reply_markup=Botones([[Boton("🩺 Revisar salud de todo", callback_data="sal:ver")]]))
+
+
+# ---------------- salud ----------------
+def texto_gasto():
+    g = gasto.mes()
+    return f"💵 Este mes, aproximado: {g['videos']} videos, Claude ${g['usd']:.2f} USD, voces {g['letras']:,} letras"
+
+
+def tarjeta_salud(resultados, arreglos=(), completa=False):
+    """(texto, botones) del diagnóstico: primero lo que falla con sus pasos, luego todo lo demás en una línea cada uno."""
+    malos = [r for r in resultados if r["estado"] == "mal"]
+    avisos = [r for r in resultados if r["estado"] == "aviso"]
+    titulo = f"🔴 {len(malos)} {'cosa necesita' if len(malos) == 1 else 'cosas necesitan'} arreglo" if malos else \
+        "🟡 Funciona, con detalles por ver" if avisos else "✅ Todo funciona"
+    texto = f"<b>🩺 Salud de STORY</b>\n<b>{titulo}</b>\n\n"
+    texto += "\n".join(f"{salud.ICONO[r['estado']]} <b>{e(r['nombre'])}</b>  {e(r['detalle'])}" for r in resultados)
+    if arreglos:
+        texto += "\n\n<b>🔧 Esto ya lo arreglé solo</b>\n" + "\n".join(f"• {e(a)}" for a in arreglos)
+    for r in [r for r in malos + avisos if r["pasos"]]:
+        bloque = f"\n\n<b>{'🔴' if r['estado'] == 'mal' else '🟡'} {e(r['titulo'] or r['nombre'])}</b>\n{pasos_html(r['pasos'])}"
+        if len(texto) + len(bloque) > 3700:
+            texto += "\n\n<i>Hay más por arreglar: resuelve esto y vuelve a revisar.</i>"
+            break
+        texto += bloque
+    texto += f"\n\n{texto_gasto()}"
+    filas = [[Boton(salud.BOTON[r["reparar"]], callback_data=f"sal:rep:{r['reparar']}")] for r in resultados
+             if r["reparar"] and r["estado"] != "ok"]
+    filas.append([Boton("🔄 Revisar otra vez", callback_data="sal:ver")] + ([] if completa else [Boton("🔬 Revisión completa", callback_data="sal:todo")]))
+    return texto, Botones(filas)
+
+
+async def revisar_salud(update: Update, completa=False):
+    """El diagnóstico completo en el chat. Antes repara lo que no necesita permiso."""
+    aviso = await update.effective_message.reply_text("🩺 Revisando todo… " + ("También dibujo una prueba en 3D, tarda un par de minutos." if completa else "Son unos segundos."))
+    try:
+        arreglos = await asyncio.to_thread(salud.autorreparar, cola.locked())
+        resultados = await asyncio.to_thread(salud.revisar, completa and not cola.locked())
+        await asyncio.to_thread(salud.cambios, resultados)  # lo que ya viste aquí no se vuelve a avisar
+        texto, teclado = tarjeta_salud(resultados, arreglos, completa)
+        if completa and cola.locked():
+            texto += "\n<i>La prueba de dibujo la hago cuando termine el video en curso.</i>"
+        await aviso.edit_text(texto, parse_mode=ParseMode.HTML, reply_markup=teclado, disable_web_page_preview=True)
+    except Exception as err:
+        logging.exception("salud")
+        await aviso.edit_text(explica(err), parse_mode=ParseMode.HTML)
+
+
+async def cmd_salud(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    _olvidar_pendiente(ctx)
+    if autorizado(update):
+        await revisar_salud(update)
+
+
+SALUD_CADA = float(os.environ.get("STORY_SALUD_HORAS", "6")) * 3600
+
+
+async def salud_ciclo(app: Application):
+    """Se revisa solo cada seis horas. Solo escribe si algo se descompuso o si algo se arregló, y de noche sin sonido."""
+    await asyncio.sleep(180)
+    while SALUD_CADA > 0:
+        try:
+            await asyncio.to_thread(salud.autorreparar, cola.locked())
+            nuevos, resueltos = await asyncio.to_thread(lambda: salud.cambios(salud.revisar()))
+            chat = ajustes.piloto()["chat"] or (sorted(PERMITIDOS) or [None])[0]
+            if chat and (nuevos or resueltos):
+                partes = [f"{salud.ICONO[r['estado']]} <b>{e(r['nombre'])}</b>  {e(r['detalle'])}" + (f"\n{pasos_html(r['pasos'])}" if r["pasos"] else "") for r in nuevos]
+                partes += [f"✅ <b>{e(r['nombre'])}</b> ya quedó" for r in resueltos]
+                while len("\n\n".join(partes)) > 3800:  # se quitan avisos completos: a media etiqueta Telegram rechaza el mensaje
+                    partes.pop()
+                await app.bot.send_message(chat, "🩺 <b>Revisión automática</b>\n\n" + "\n\n".join(partes), parse_mode=ParseMode.HTML,
+                                           disable_notification=not 8 <= _ahora_mexico().hour < 22, disable_web_page_preview=True,
+                                           reply_markup=Botones([[Boton("🩺 Ver todo", callback_data="sal:ver")]]))
+        except Exception:
+            logging.exception("salud automática")
+        await asyncio.sleep(SALUD_CADA)
 
 
 async def elegir_formato(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -849,6 +969,8 @@ async def texto_libre(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await menu_piloto(update, ctx)
     elif t == B_ESTADO:
         await ver_estado(update, ctx)
+    elif t.lower().strip("¿?¡!. ") in ("salud", "diagnóstico", "diagnostico", "autodiagnóstico", "autodiagnostico", "revisa todo", "revisar salud"):
+        await revisar_salud(update)
     elif t == B_AYUDA:
         await ayuda(update, ctx)
     elif tiktok.parece_respuesta(t):
@@ -948,7 +1070,8 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
                                       reply_markup=botones_video(n), read_timeout=600, write_timeout=600)
         except Exception as err:
             logging.exception("video")
-            otra_vez = Botones([[Boton("🔁 Intentar de nuevo", callback_data=_nueva_idea(tema, (forzar or {}).get("modo")))]])
+            otra_vez = Botones([[Boton("🔁 Intentar de nuevo", callback_data=_nueva_idea(tema, (forzar or {}).get("modo")))],
+                                [Boton("🩺 Revisar salud", callback_data="sal:ver")]])
             responder = tarjeta.edit_text if tarjeta is not None else msg.reply_text
             try:
                 await responder(f"🎬 <b>{e(tema)}</b>\n\n{explica(err)}", parse_mode=ParseMode.HTML, reply_markup=otra_vez)
@@ -1146,6 +1269,19 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text(texto_piloto(), parse_mode=ParseMode.HTML, reply_markup=botones_piloto())
         except Exception:
             pass
+    elif accion == "sal":
+        partes = valor.split(":")
+        if partes[0] == "rep":
+            await q.answer("🔧 Voy")
+            try:
+                dicho = await asyncio.to_thread(salud.reparar, partes[1])
+            except Exception as err:
+                logging.exception("reparar")
+                dicho = f"No pude: {limpio(err)[:200]}"
+            await q.message.reply_text(f"🔧 {dicho}")
+        else:
+            await q.answer("🩺 Reviso")
+            await revisar_salud(update, completa=partes[0] == "todo")
     elif accion == "txt":
         await q.answer()
         n = int(valor)
@@ -1254,11 +1390,15 @@ async def avisar_actualizacion(app: Application):
     if cortado:  # el bot se reinició mientras el piloto hacía un video
         ajustes.fijar_piloto(en_curso=None)
         tema = cortado.get("tema", "") if isinstance(cortado, dict) else ""
+        solo = tema and cortado.get("fase") == "haciendo" and cortado.get("intentos", 0) < 1 and ajustes.piloto()["activo"]
+        if solo:  # no había empezado a publicar: se retoma sin preguntar, una sola vez, con lo que ya se pagó
+            ajustes.fijar_piloto(reintento={"tema": tema, "desde": int(time.time()) + 60, "intentos": 1})
+        dice = ("Lo retomo solo en un par de minutos, sin volver a pagar lo que ya estaba escrito y grabado." if solo else
+                "Revisa si alcanzó a publicarse; si no, tócalo para terminarlo. Lo que ya estaba escrito y grabado no se vuelve a pagar.")
         try:
-            await app.bot.send_message(
-                ajustes.piloto().get("chat") or dueno, f"🤖 Me reinicié mientras hacía <b>{e(tema)}</b>. Revisa si alcanzó a publicarse; "
-                "si no, tócalo para terminarlo. Lo que ya estaba escrito y grabado no se vuelve a pagar.", parse_mode=ParseMode.HTML,
-                reply_markup=Botones([[Boton("🔁 Terminar ese video", callback_data=_nueva_idea(tema))]]) if tema else None)
+            await app.bot.send_message(ajustes.piloto().get("chat") or dueno, f"🤖 Me reinicié mientras hacía <b>{e(tema)}</b>. {dice}",
+                                       parse_mode=ParseMode.HTML, reply_markup=Botones(
+                                           [[Boton("🔁 Terminar ese video", callback_data=_nueva_idea(tema))]]) if tema and not solo else None)
         except Exception:
             logging.exception("aviso de video cortado")
     if not ajustes.anotar_version(version):
@@ -1268,9 +1408,9 @@ async def avisar_actualizacion(app: Application):
     for chat in PERMITIDOS:
         try:
             await app.bot.send_message(
-                chat, "✅ <b>Bot actualizado</b>\n\nAhora también hago curiosidades y cultura general animadas en 3D, además de historia con mapas. "
-                      "En 🎨 Estilo, pestaña Tipo, eliges cuál o lo dejas en automático.\n\n"
-                      f"🎨 <b>Estilo y narrador</b>  eliges look, forma de narrar y voz\n"
+                chat, "✅ <b>Bot actualizado</b>\n\n"
+                      "🩺 <b>/salud</b>  reviso todos los servicios, arreglo lo que puedo y te digo cómo arreglar lo demás\n"
+                      "🌆 <b>Lugares nuevos</b>  calles, mar, jardín, faro y un monitor que escribe solo, dentro de los videos\n"
                       f"🤖 <b>Piloto automático</b>  {estado_piloto}, publica solo {p['por_dia']} al día\n\n"
                       "Si no ves los botones, toca el cuadrito de cuatro puntos junto al micrófono.",
                 parse_mode=ParseMode.HTML, reply_markup=TECLADO)
@@ -1279,7 +1419,8 @@ async def avisar_actualizacion(app: Application):
 
 
 async def al_arrancar(app: Application):
-    app.create_task(piloto_ciclo(app))
+    _en_fondo(piloto_ciclo(app))
+    _en_fondo(salud_ciclo(app))
     try:
         await avisar_actualizacion(app)
     except Exception:
@@ -1293,6 +1434,7 @@ async def al_arrancar(app: Application):
         BotCommand("estilo", "Elegir look, narrador y voz"),
         BotCommand("piloto", "Piloto automático"),
         BotCommand("estado", "Qué estoy haciendo"),
+        BotCommand("salud", "Revisar y reparar todo"),
         BotCommand("youtube", "Conectar el canal de YouTube"),
         BotCommand("tiktok", "Conectar TikTok"),
         BotCommand("esqueleto", "Escaleta y guion de un tema, sin hacer video"),
@@ -1412,6 +1554,14 @@ async def cmd_piloto(update, ctx):
         await menu_piloto(update, ctx)
 
 
+async def al_fallar(update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Errores que nadie atrapó. Los cortes de red con Telegram se arreglan solos: no ensucian la lista de errores."""
+    if isinstance(ctx.error, NetworkError) and not isinstance(ctx.error, BadRequest):
+        logging.warning(f"corte con Telegram: {limpio(ctx.error)}")
+        return
+    logging.error("error del bot", exc_info=ctx.error)
+
+
 def main():
     monitor.arrancar()
     try:
@@ -1431,6 +1581,7 @@ def main():
     app.add_handler(CommandHandler("horizontal", cmd_horizontal))
     app.add_handler(CommandHandler("formato", cmd_formato))
     app.add_handler(CommandHandler("estado", ver_estado))
+    app.add_handler(CommandHandler("salud", cmd_salud))
     app.add_handler(CommandHandler("youtube", cmd_youtube))
     app.add_handler(CommandHandler("estilo", cmd_estilo))
     app.add_handler(CommandHandler("tiktok", cmd_tiktok))
@@ -1440,6 +1591,7 @@ def main():
     app.add_handler(CallbackQueryHandler(botones))
     app.add_handler(MessageHandler(filters.VOICE | filters.AUDIO, voz))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, texto_libre))
+    app.add_error_handler(al_fallar)
     app.run_polling()
 
 

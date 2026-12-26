@@ -37,7 +37,7 @@ o, cuando toca hacer un video ("modo" es "curiosidades", "mapas", "terror" o "am
 {"respuesta": "Va, empiezo con ...", "video": {"tema": "tema claro", "horizontal": false, "modo": "curiosidades"}}
 """
 
-from . import generos
+from . import gasto, generos
 if generos.apagado("amor"):
     SISTEMA += """
 CORTOS DE AMOR APAGADOS
@@ -80,6 +80,7 @@ def _responder(h):
     except anthropic.BadRequestError:
         params.pop("extra_body")
         r = c.messages.create(**params)
+    gasto.claude(params["model"], r)
     salida = "".join(b.text for b in r.content if b.type == "text").strip()
     try:
         datos = json.loads(repair_json(salida))

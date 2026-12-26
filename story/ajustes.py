@@ -19,6 +19,8 @@ PILOTO_BASE = {
     "destinos": {"fb": True, "ig": True, "yt": True, "tt": True},
     "visto_bueno": False,         # True: no publica solo, manda cada video para que lo apruebes con un botón
     "en_curso": None,             # {"tema", "desde"} mientras produce: si el bot se reinicia a la mitad, avisa
+    "reintento": None,            # {"tema", "desde", "intentos"}: un video pendiente de volver a intentar
+    "espera": None,               # qué problema tiene detenido al piloto (para avisarlo una sola vez)
     "yt_publico": False,          # YouTube deja en privado lo que sube una app no auditada; esto pide público
     "ultimo": {},                 # "2026-11-07 11:00" -> "hecho", para no publicar dos veces en el mismo turno
 }

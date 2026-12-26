@@ -463,6 +463,12 @@ window.preparar = async (d, ancho, alto) => {
           for (const mt of [].concat(n.material || [])) {  // faros y pantallas de los modelos no deben quemar la toma
             mt.side = THREE.DoubleSide;
             if (mt.emissive && (mt.emissiveIntensity ?? 1) > 0) mt.emissiveIntensity = Math.min(mt.emissiveIntensity ?? 1, AMBIENTES[d.ambiente] ? 0.35 : 0.6);
+            // con la luz de estudio, un barniz de espejo devuelve la lámpara como una mancha blanca: se deja satinado
+            if (!AMBIENTES[d.ambiente] && 'roughness' in mt) {
+              if (mt.clearcoat) mt.clearcoat = 0.15;
+              mt.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <metalnessmap_fragment>',
+                '#include <metalnessmap_fragment>\n roughnessFactor = max(roughnessFactor, mix(0.62, 0.3, metalnessFactor));'); };
+            }
           } } });
         const caja0 = new THREE.Box3().setFromObject(mod), tam0 = caja0.getSize(new THREE.Vector3());
         const k = (o.tamano || 1) / Math.max(tam0.x, tam0.y, tam0.z, 1e-6);

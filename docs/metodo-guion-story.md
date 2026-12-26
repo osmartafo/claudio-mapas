@@ -339,7 +339,7 @@ Simulan a la IA con respuestas buenas y malas (JSON roto, desde que no existe, g
 |---|---|---|
 | STORY_MODELO | Modelo del guionista | claude-haiku-5-5 |
 | STORY_BUSQUEDAS | Búsquedas máximas en la investigación de mapas | 3 |
-| STORY_BUSQUEDAS_CURIOSIDAD | Búsquedas máximas en la investigación de curiosidades | 3 |
+| STORY_BUSQUEDAS_CURIOSIDAD | Búsquedas máximas en la investigación de curiosidades | 2 |
 | STORY_HECHOS_MIN | Hechos con fuente comprobada que hacen falta para escribir | 3 |
 | STORY_REFERENCIAS | Carpeta con textos de otros canales para el filtro anti copia | assets/referencias si existe |
 | STORY_ANTICOPIA | estricto rechaza el guion si sigue copiando, aviso solo lo anota | estricto |

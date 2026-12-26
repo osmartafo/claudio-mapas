@@ -21,6 +21,8 @@ def reloj(hora, minuto):
 
 
 class Ciclo(Base):
+    impide = None
+
     def correr_ciclo(self, hora, minuto, vueltas=3, piloto_uno=None):
         llamadas = {"sleep": 0}
         ceder = bot.asyncio.sleep  # el de verdad: deja correr al piloto, que va en segundo plano
@@ -33,9 +35,9 @@ class Ciclo(Base):
                 raise Alto()
 
         uno = piloto_uno or mock.AsyncMock()
-        app = types.SimpleNamespace(bot=BotTG())
+        app = self.app = types.SimpleNamespace(bot=BotTG())
         with mock.patch.object(bot, "datetime", reloj(hora, minuto)), mock.patch.object(bot.asyncio, "sleep", dormir), \
-                mock.patch.object(bot, "piloto_uno", uno):
+                mock.patch.object(bot, "piloto_uno", uno), mock.patch.object(bot, "_algo_impide", mock.AsyncMock(return_value=self.impide)):
             with self.assertRaises(Alto):
                 correr(bot.piloto_ciclo(app))
         return uno
@@ -60,6 +62,25 @@ class Ciclo(Base):
         self.assertEqual(self.correr_ciclo(10, 59).await_count, 0)
         self.assertEqual(self.correr_ciclo(12, 31).await_count, 0)  # más de 90 minutos tarde
         self.assertEqual(self.correr_ciclo(12, 30).await_count, 1)
+
+    def test_sin_saldo_no_gasta_avisa_una_vez_y_sigue_solo(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        self.impide = {"id": "claude", "nombre": "Claude", "detalle": "sin saldo", "pasos": ["Recarga"]}
+        self.assertEqual(self.correr_ciclo(11, 5).await_count, 0)
+        self.assertEqual(len(self.app.bot.enviados), 1)
+        self.assertIn("Recarga", str(self.app.bot.enviados))
+        ajustes.fijar_piloto(reintento=dict(ajustes.piloto()["reintento"], desde=0))
+        self.assertEqual(self.correr_ciclo(13, 0, vueltas=2).await_count, 0)
+        self.assertEqual(self.app.bot.enviados, [], "ya lo había avisado")
+        self.impide = None
+        ajustes.fijar_piloto(reintento=dict(ajustes.piloto()["reintento"], desde=0))
+        self.assertEqual(self.correr_ciclo(14, 0).await_count, 1, "arreglado, sigue solo y una sola vez")
+        self.assertIsNone(ajustes.piloto()["espera"])
+
+    def test_un_turno_fallido_queda_anotado(self):
+        ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
+        self.correr_ciclo(11, 5, piloto_uno=mock.AsyncMock(return_value=False))
+        self.assertEqual(ajustes.piloto()["ultimo"]["2026-12-11 11:00"], "falló")
 
     def test_no_empieza_si_hay_un_video_en_curso(self):
         ajustes.fijar_piloto(activo=True, chat=111, por_dia=1)
@@ -149,6 +170,25 @@ class Uno(Base):
         self.assertEqual(hv.call_args_list[1].args[3], False, "el segundo intento reusa lo pagado")
         self.assertEqual(self.publicados, [])
         self.assertFalse(bot.cola.locked())
+
+    def test_lo_reintenta_una_vez_mas_tarde_sin_repagar(self):
+        ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
+        with mock.patch.object(bot, "hacer_video", side_effect=RuntimeError("Bad gateway")), self.assertLogs(level="ERROR"):
+            self.assertIs(correr(bot.piloto_uno(self.app, 111)), False)
+        r = ajustes.piloto()["reintento"]
+        self.assertEqual((r["tema"], r["intentos"]), ("¿Por qué bostezamos?", 1))
+        ajustes.fijar_piloto(reintento=None)
+        with mock.patch.object(bot, "hacer_video", side_effect=RuntimeError("otra vez")) as hv, self.assertLogs(level="ERROR"):
+            correr(bot.piloto_uno(self.app, 111, r["tema"], r["intentos"]))
+        self.assertIs(hv.call_args.args[3], False, "reusa guion y voz")
+        self.assertIsNone(ajustes.piloto()["reintento"], "no insiste para siempre")
+
+    def test_tras_reiniciarse_retoma_solo_lo_que_no_habia_publicado(self):
+        for fase, solo in (("haciendo", True), ("entregando", False)):
+            ajustes.fijar_piloto(reintento=None, en_curso={"tema": "Alaska", "desde": 1, "fase": fase, "intentos": 0})
+            with mock.patch.object(bot, "PERMITIDOS", {111}):
+                correr(bot.avisar_actualizacion(self.app))
+            self.assertEqual(bool(ajustes.piloto()["reintento"]), solo, fase)
 
     def test_video_con_fallas_graves_no_se_publica_y_avisa(self):  # error #7
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])

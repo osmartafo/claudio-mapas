@@ -5,6 +5,8 @@ Usa el endpoint "with-timestamps", así no hace falta transcribir después (ahor
 import base64, json, logging, os
 import requests
 
+from . import gasto
+
 VOZ = os.environ.get("STORY_VOZ", "tBkfgTXKnmHoYewBvh7e")  # Eduardo, español mexicano
 VOZ_RESPALDO = os.environ.get("STORY_VOZ_RESPALDO", "JBFqnCBsd6RMkjVDRZzb")  # voz base de ElevenLabs, multilingüe
 MODELO = os.environ.get("STORY_MODELO_VOZ", "eleven_v3")
@@ -41,6 +43,8 @@ def generar(texto, ruta_mp3, ruta_palabras, api_key=None, voz_id=None, respaldos
         )
         if r.ok:
             break
+        if "quota_exceeded" in r.text or "invalid_api_key" in r.text:
+            break  # sin créditos o con la llave mala, probar otras voces solo pierde tiempo
         logging.warning("ElevenLabs rechazó %s con %s, %s: %s", voz_id, modelo, r.status_code, r.text[:300])
     if not r.ok:
         try:
@@ -50,6 +54,7 @@ def generar(texto, ruta_mp3, ruta_palabras, api_key=None, voz_id=None, respaldos
         if isinstance(detalle, dict):
             detalle = detalle.get("message") or detalle.get("status") or str(detalle)
         raise RuntimeError(f"ElevenLabs dijo {r.status_code}: {str(detalle)[:300]}")
+    gasto.voz(texto)
     d = r.json()
     open(ruta_mp3, "wb").write(base64.b64decode(d["audio_base64"]))
     al = d.get("normalized_alignment") or d["alignment"]

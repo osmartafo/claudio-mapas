@@ -122,7 +122,7 @@ function calle(esc, ahora) {
   const llu = ahora ? particulas(esc, 520, 'lluvia', { centro: [0, 0, -2], caja: [9, 7, 14], color: '#A9C0F0' }) : particulas(esc, 40, 'polvo', { centro: [-1.5, .5, -1.5], caja: [5, 3, 5], color: '#FFC98A' });
   return { sol: ahora ? ['#9FB6FF', 1.0, [3, 9, 4]] : ['#FF9E7A', 1.4, [3, 8, 5]], luces: lu.filter(Boolean), reflejo: refl, exp: ahora ? 1.3 : 1.12,
     anclas: { parados: { x: -.75, z: -1.2, rot: .1 }, camino: { de: [-.5, -8.5], a: [-.4, 0.6] }, puerta: { x: -2.6, z: -5 } }, ventana: [[1.2, 1.2, 4.2], [-.4, 1.9, -8], [.9, 1.35, 2.6], [-.5, 2.1, -8]],
-    tic(t, cam, dur) { ck.tic(t); llu(t, cam); cb.position.set(1.05, 0, -33 + ((t * 5.2 + 6) % 52)); cb.position.y = .012 * Math.sin(t * 13); if (cb.position.z > cam.position.z - 3 && Math.abs(cam.position.x - 1.05) < 1.8) cb.visible = false; else cb.visible = true; } };
+    tic(t, cam, dur) { ck.tic(t); llu(t, cam); /* viene de lejos y se va frenando siempre detrás de la pareja y de la cámara: nunca las cruza */ const q = cam.userData.mira, tope = Math.min(cam.position.z, q ? q[1] : cam.position.z) - (q ? 7 : 15), D = Math.max(6, tope + 30), n = t - (cb.userData.t0 ??= t); cb.position.set(1.05, .012 * Math.sin(t * 13), tope - D * Math.exp(-n * 5.2 / D)); } };
 }
 
 // ---------------------------------------------------------------- PARQUE: una jacaranda que suelta flor sobre la banca

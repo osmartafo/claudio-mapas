@@ -93,6 +93,31 @@ class Guion(Base):
         self.assertEqual(llamar.call_count, 4)
         self.assertEqual(spec["revision"], [])
 
+    def test_la_version_corregida_no_se_tira_por_un_detalle(self):
+        """Si los auditores no aprobaron el borrador, se corrige lo que quede en vez de volver al borrador."""
+        juicio = {"pruebas": {}, "notas": {k: 3 for k in cerebros.NOTAS}, "ordenes": ["Que mienta otra vez"]}
+        con_detalle, final = borrador(), borrador()
+        con_detalle.update(reflexion="Algo quedó.", titulo="corregido")
+        final["titulo"] = "final"
+        for ultima, titulo in ((final, "final"), (con_detalle, "corregido")):
+            llamar = mock.Mock(side_effect=[ValueError("x"), borrador(), juicio, con_detalle, ultima])
+            with mock.patch.object(amor, "elegir", return_value=("mujer_y_hombre", "una_voz")), mock.patch.object(amor, "armar", side_effect=lambda d, *a: {"titulo": d["titulo"]}):
+                self.assertEqual(amor.escribir("idea", None, llamar)["titulo"], titulo)
+            self.assertIn("corregido", llamar.call_args_list[4].args[2])
+
+    def test_conserva_la_comilla_de_lo_que_alguien_dijo(self):
+        for t, q in (('Me dijo: "Nos alcanza."', 'Me dijo: "Nos alcanza."'), ('"Toda la línea."', "Toda la línea."), ('"Ya voy", le dije. "Espera."', '"Ya voy", le dije. "Espera."')):
+            self.assertEqual(amor._sin_marco(t), q)
+
+    def test_el_remitente_no_se_corta(self):
+        for d, q in (("Karla, hermana de Ernesto", "Karla"), ("Su hermana", "Su hermana"), ("La mamá de mi exnovio", "La mamá de mi"), (None, "")):
+            self.assertEqual(amor._remitente(d), q)
+
+    def test_el_mensaje_del_celular_no_se_corta_a_media_frase(self):
+        entero = "En junio quería parar y le dijiste que el seguro no lo permitía"
+        self.assertEqual(amor._mensaje(entero), entero)
+        self.assertRegex(amor._mensaje("palabra larga " * 20), r"(palabra|larga)…$")
+
     def test_si_la_correccion_falla_usa_el_borrador(self):
         mala = borrador()
         mala["reflexion"] = "Sanar."

@@ -202,7 +202,7 @@ ACCIONES = {
         "suena_alarma": _va("el despertador de las 4:32 vibra sobre el buró", "reloj", [{"verbo": "suena", "id": "reloj", "t": 0.25}]),
         "prende_lampara": _va("alguien prende la lámpara del buró y el cuarto oscuro se calienta", "lampara",
                               [{"verbo": "prende", "id": "lampara_luz", "lampara": "lampara", "t": 0.7}], ("ahora",), lampara=True, luna=26.0),
-        "llega_mensaje": _va('un celular se ilumina solo en la cama a oscuras; pon el texto en "mensaje" (máximo 7 palabras) y el nombre en "de"', "celular",
+        "llega_mensaje": _va('un celular se ilumina solo en la cama a oscuras; pon el texto en "mensaje" (máximo 12 palabras, frase completa) y el nombre en "de"', "celular",
                              [{"verbo": "avisa", "id": "celular", "t": 0.5}], ("ahora",),
                              con=[{"id": "celular", "forma": "celular", "pos": [0.16, 0.004, -0.72], "rot": [-90, 0, 14], "sobre": "cama"}], luna=9.0),
         "pasa_coche": _va("un coche pasa afuera y su luz recorre la cama vacía", "general",
@@ -446,6 +446,25 @@ LECTOR = """Ahora eres otra persona: alguien que va deslizando videos, cansado, 
 Devuelve el mismo JSON completo con el corto ya corregido."""
 
 
+def _mensaje(texto):
+    """El mensaje del celular, entero. Si no cabe en la pantalla se corta entre palabras y se nota que sigue."""
+    m = " ".join(str(texto or "").split())
+    return m if len(m) <= 96 else m[:95].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
+
+
+def _remitente(de):
+    """Quién manda el mensaje, sin cortarlo a la mitad: "Karla, hermana de Ernesto" no cabe y queda "Karla"."""
+    d = " ".join(str(de or "").split())
+    if len(d) > 18:
+        d = re.split(r"[,(]", d)[0].strip()
+    return d if len(d) <= 18 else d[:19].rsplit(" ", 1)[0][:18]
+
+
+def _sin_marco(t):
+    """Quita las comillas que envuelven toda la línea, no las de una frase dicha por alguien."""
+    return t[1:-1].strip() if len(t) > 1 and t[0] == t[-1] == '"' and '"' not in t[1:-1] else t
+
+
 def _frases(texto):
     return [f for f in re.split(r"(?<=[.!?…])\s+", str(texto).strip()) if re.search(r"\w", f)]
 
@@ -464,11 +483,11 @@ def normalizar(datos):
     """Líneas limpias: solo "yo" y "ex", y siempre un lugar, un momento y una acción que existen."""
     salida, lugar, veces, detalles, previa = [], next(iter(mundos.LUGARES)), {}, 0, None
     lineas = [x for x in datos.get("lineas") or [] if isinstance(x, dict)]
-    lineas = [(x, t) for x in lineas if (t := re.sub(r"\[[^\]]*\]", "", str(x.get("texto") or "")).strip().strip('"'))]
+    lineas = [(x, t) for x in lineas if (t := re.sub(r"\[[^\]]*\]", "", str(x.get("texto") or "")).strip()) and (t := _sin_marco(t))]
     for i, (x, texto) in enumerate(lineas):
         ultima = i == len(lineas) - 1
         momento = "antes" if x.get("momento") == "antes" and not ultima else "ahora"  # el final siempre es hoy
-        accion, mensaje = x.get("accion"), " ".join(str(x.get("mensaje") or "").split())[:48]
+        accion, mensaje = x.get("accion"), _mensaje(x.get("mensaje"))
         l = {"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "momento": momento}
         pide = x.get("lugar")
         if pide in LUGARES and accion in acciones_de(pide, momento) and accion != "llega_mensaje" and 0 < i and not ultima and detalles < DETALLES:
@@ -481,7 +500,7 @@ def normalizar(datos):
         veces[accion], previa = veces.get(accion, 0) + 1, accion
         l.update(lugar=lugar, accion=accion)
         if accion == "llega_mensaje":
-            l.update(mensaje=mensaje, de=" ".join(str(x.get("de") or "").split())[:18])
+            l.update(mensaje=mensaje, de=_remitente(x.get("de")))
         salida.append(l)
     return salida
 
@@ -521,6 +540,8 @@ def revisar(lineas, reflexion, objeto, pareja, forma):
     mitad = max(1, len(lineas) // 2)
     if len(raiz) > 2 and not (raiz in _plano(" ".join(l["texto"] for l in lineas[:mitad])) and raiz in _plano(" ".join(l["texto"] for l in lineas[mitad:]))):
         malo.append(f'La pista ("{objeto}") debe decirse en la primera mitad y volver en la segunda.')
+    if any(len(_palabras(l.get("mensaje") or "")) > 14 or str(l.get("mensaje") or "").endswith("…") for l in lineas):
+        malo.append("El mensaje del celular no se alcanza a leer: déjalo en máximo 12 palabras, completo.")
     juntos = sum(l["accion"] in _JUNTOS for l in lineas)
     if juntos < len(lineas) / 3:
         malo.append("Casi no se ve a la pareja: pon a los dos haciendo algo en al menos una de cada tres líneas.")
@@ -635,19 +656,25 @@ def escribir(tema, cliente, llamar, aviso=lambda *a: None):
     aviso("Los dos auditores leen el guion")
     juicio = cerebros.auditar(leido(datos), cliente, llamar)
     malo, ordenes = problemas(datos), juicio["ordenes"]
+    base, faltan = datos, malo  # sobre qué se corrige; no siempre es la versión que se queda
+    tolera = 0 if juicio.get("aprobado") else 1  # si los auditores no aprobaron el borrador, un detalle menor no tira la versión corregida
     for vuelta in range(2):
-        if vuelta and not malo:
+        if vuelta and not faltan:
             break
         aviso("Puliendo el guion")
-        if malo:
-            print("Corto de amor, por corregir:", malo)
+        if faltan:
+            print("Corto de amor, por corregir:", faltan)
         try:
-            nuevo = llamar(cliente, sistema, pedido + "\n\nTU BORRADOR\n" + json.dumps(datos, ensure_ascii=False) + "\n\n" + LECTOR +
+            nuevo = llamar(cliente, sistema, pedido + "\n\nTU BORRADOR\n" + json.dumps(base, ensure_ascii=False) + "\n\n" + LECTOR +
                            ("\nLos auditores de contenido piden, y esto va primero:\n- " + "\n- ".join(ordenes) if ordenes else "") +
-                           ("\nAdemás corrige esto:\n- " + "\n- ".join(malo) if malo else ""), 7000)
+                           ("\nAdemás corrige esto:\n- " + "\n- ".join(faltan) if faltan else ""), 7000)
             quedan = problemas(nuevo)
-            if len(normalizar(nuevo)) >= 8 and len(quedan) <= len(malo):
-                datos, malo, ordenes = nuevo, quedan, []
+            if len(normalizar(nuevo)) < 8:
+                continue
+            base, faltan = nuevo, quedan
+            if not any("Se parece demasiado" in q for q in quedan) and len(quedan) <= max(len(malo), tolera):
+                datos, malo = nuevo, quedan
+            ordenes = []
         except Exception as err:  # el borrador sirve: no se tira lo ya pagado
             print("No se pudo pulir el corto de amor:", err)
             break

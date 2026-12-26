@@ -106,7 +106,7 @@ class Uno(Base):
 
     def test_pide_ideas_y_guarda_las_sobrantes(self):
         ideas = ["¿Por qué el pan se pone duro?", "¿Por qué bostezamos?", "Corto de amor: no se usa"]
-        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
+        with mock.patch.object(bot.generos, "APAGADOS", {"amor"}), mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
                 mock.patch.object(charla, "responder", return_value=("ok", None, ideas)):
             correr(bot.piloto_uno(self.app, 111))
         self.assertEqual(hv.call_args.args[0], ideas[0])

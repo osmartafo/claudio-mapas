@@ -183,7 +183,7 @@ class Produccion(BaseBot):
 
     def test_tipo_apagado_no_se_produce(self):
         u, ctx = actualizacion(111), contexto()
-        with mock.patch.object(bot, "hacer_video") as hv:
+        with mock.patch.object(bot.generos, "APAGADOS", {"amor"}), mock.patch.object(bot, "hacer_video") as hv:
             correr(bot.producir(u, ctx, "Corto de amor: la playlist"))
         hv.assert_not_called()
 

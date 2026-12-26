@@ -48,7 +48,6 @@ class ModoDe(Base):
 
     # error #9
     def test_lenguas_romances_no_es_un_corto_de_amor(self):
-        # hoy se clasifica como "amor", que está apagado: el bot rechaza el tema
         self.assertNotEqual(fabrica.modo_de("¿Por qué las lenguas romances se parecen tanto?"), "amor")
 
     # error #9
@@ -164,8 +163,8 @@ class Limpia(Base):
 
 class TiposApagados(Base):
     def test_no_gasta_en_un_corto_de_amor_apagado(self):
-        self.assertTrue(generos.apagado("amor"))
-        with mock.patch("story.guionista.escribir_curiosidad") as cur, mock.patch("story.guionista.escribir") as esc:
+        with mock.patch.object(generos, "APAGADOS", {"amor"}), \
+                mock.patch("story.guionista.escribir_curiosidad") as cur, mock.patch("story.guionista.escribir") as esc:
             with self.assertRaises(RuntimeError):
                 fabrica.hacer_video("Corto de amor: la playlist", aviso=lambda *a: None)
         cur.assert_not_called()

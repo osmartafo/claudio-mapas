@@ -149,7 +149,7 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
     json.dump(spec, open(f"{carpeta}/spec.json", "w"), ensure_ascii=False, indent=1)
 
     precarga = None
-    if spec.get("modo") in ("curiosidades", "terror", "amor"):  # los modelos 3D se bajan en paralelo mientras se graba la voz
+    if spec.get("modo") in ("curiosidades", "terror"):  # los modelos 3D se bajan en paralelo mientras se graba la voz
         import threading
         from . import catalogo
         precarga = threading.Thread(target=catalogo.precargar, args=(spec,), daemon=True)
@@ -169,7 +169,11 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
                     semilla=int(est.get("musica", abs(hash(tema)) % 1000)), animo=spec.get("modo") if ficcion else None)
 
     aviso(4, "Animando las escenas" if ficcion else "Animando los mapas")
-    if ficcion:
+    if spec.get("modo") == "amor":  # amor va con letra grande y cámara continua, sin personajes 3D (ver story/amor.py)
+        from .amor import AmorLetra
+        short = AmorLetra(spec, v)
+        horizontal = False
+    elif ficcion:
         from .ficcion import Corto
         short = Corto(spec, v)
         horizontal = False

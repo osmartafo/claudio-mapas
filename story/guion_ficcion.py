@@ -37,34 +37,42 @@ ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, leye
 - Narrador en primera persona, pasado simple, frases de 2 a 7 palabras, ritmo de respiración contenida.
 - Opcional al final una pregunta al público con dos opciones (¿Tú qué harías? Abrir la puerta / Dejarla cerrada)."""
 
-ESTRUCTURA_AMOR = """ESTRUCTURA DE AMOR QUE DUELE DE STORY (de 60 a 80 segundos)
+ESTRUCTURA_AMOR = """ESTRUCTURA DE AMOR QUE DUELE DE STORY (de 45 a 70 segundos)
 Esto tiene que DOLER, como las reflexiones de parejas que ya terminaron. El dolor no sale de palabras bonitas,
-sale de detalles chiquitos y de lo que nadie se atreve a decir.
+sale de un detalle chiquito que solo existe en ESTA pareja y de lo que nadie se atreve a decir.
+En pantalla solo se ven las frases, grandes, una por una. No hay caras ni escenarios: cada palabra tiene que cargar la escena.
+
+PRIMERO INVENTA, LUEGO ESCRIBE
+- Antes de escribir piensa 4 premisas distintas para la idea (quiénes son, a qué se dedican, en qué ciudad de México viven,
+  qué costumbre tenían juntos y qué objeto o rutina quedó). Anótalas en "premisas".
+- Descarta la más obvia y la que se parezca a algo que ya se ha visto mil veces. Quédate con la más específica.
+- El detalle que duele sale de la vida de ESTOS personajes (su trabajo, su barrio, sus horarios, sus manías), nunca de una
+  lista de cosas típicas de rupturas.
 
 FORMA DE ESCRIBIR (la más importante)
-- Frases simples, chiquitas y fáciles de entender. De 2 a 9 palabras. Una idea por frase.
-- Palabras de todos los días, como habla la gente en México. Nada de poesía: prohibido "alma", "corazón roto",
-  "infinito", "destino", "eternidad", "mariposas", "te amaré por siempre".
-- Detalles concretos y cotidianos que duelen: su lado de la cama, el cepillo de dientes que sigue ahí, la sudadera que
-  todavía huele, el "¿ya llegaste?" que ya nadie manda, el contacto que no borras, la canción que ya no puedes oír,
-  cómo tomaba el café, la foto que no te atreves a archivar.
+- Frases simples, chiquitas y fáciles de entender. De 1 a 8 palabras. Una idea por frase. Se leen en pantalla gigante.
+- Palabras de todos los días, como habla la gente en México. Nada de poesía.
+- PROHIBIDO por gastado: alma, corazón roto, infinito, destino, eternidad, mariposas, para siempre, te amaré, la sudadera,
+  el cepillo de dientes, su lado de la cama, el "¿ya llegaste?", la canción que ya no puedes oír, el contacto que no borras,
+  la foto que no archivas, encontrarse en una boda. Si se te ocurre uno de esos, busca el detalle propio de esta pareja.
 - Antes y ahora en dos frases seguidas con la misma forma y un detalle distinto.
 - Nadie dice "te extraño" ni "me duele": se nota en lo que hacen y en lo que no dicen.
 - Silencios: una línea de una o dos palabras ("Ajá." "Ya." "Bueno.") pesa más que un discurso.
 - No uses letras de canciones ni frases famosas: todo es original.
 
-ESTRUCTURAS (elige la que mejor sirva a la idea)
-a) Dos ex se encuentran otra vez (una boda, el súper, la fiesta de un amigo) y platican como si nada, pero todo duele.
+ESTRUCTURAS (elige la que mejor sirva a la premisa)
+a) Dos ex se cruzan por algo práctico (devolver algo, un trámite, un perro que comparten) y hablan de lo práctico para no
+   hablar de lo grande.
 b) Un amigo o amiga acompaña a quien terminó; uno está apagado y el otro lo hace hablar.
-c) La última noche antes de que uno se vaya: hablan de cosas chiquitas para no hablar de lo grande.
+c) La última noche antes de que uno se vaya.
 d) Una voz en off (narradora o narrador) le habla a quien ya no está, con recuerdos muy concretos, y al final el otro
    personaje dice una sola línea.
 - PAREJAS DIVERSAS: hombre y mujer, dos hombres, dos mujeres o amistad. Si la idea no lo dice, alterna. El conflicto es
   el del amor, nunca el de su orientación; sin estereotipos.
-- Un objeto o recuerdo concreto se planta al inicio y se cosecha en el golpe final.
-- Golpe final: una frase corta que rompe y cosecha el objeto plantado al inicio.
-- Español de México natural. Líneas de 2 a 12 palabras. 110 a 170 palabras en total.
-- Cierre SIEMPRE con una reflexión escrita para la pantalla: 2 o 3 frases cortitas y simples que duelan y se puedan
+- Un objeto o costumbre concreta se planta al inicio y se cosecha en el golpe final.
+- Golpe final: una frase corta que rompe y cosecha lo plantado al inicio.
+- Español de México natural. 10 a 18 líneas, 80 a 140 palabras en total.
+- Cierre SIEMPRE con una reflexión escrita para la pantalla: 2 frases cortitas y simples que duelan y se puedan
   mandar a alguien, escritas para esta historia y no copiadas de ningún lado.
   En amor el "cierre" SIEMPRE es {"tipo": "reflexion", "texto": "..."}."""
 
@@ -93,7 +101,7 @@ Escribes un corto de GENERO a partir de la idea que te dan. Si la idea es vaga, 
 {dopamina}
 
 REGLAS DE ESCRITURA
-- Terror 140 a 200 palabras en total; amor 110 a 170 (el corto dura de 60 a 100 segundos).
+- Terror 140 a 200 palabras en total; amor 80 a 140 (el corto dura de 45 a 100 segundos).
 - Cada línea es lo que dice UNA voz. "quien" es "narrador" o el id de un personaje.
 - En terror casi todo es narrador; los otros personajes dicen pocas líneas y cortas.
 - En amor casi siempre son solo los dos personajes; si usas la estructura d) puede haber una voz en off ("narrador").
@@ -109,7 +117,7 @@ jóvenes usa mujer_joven y mujer_joven_b.
 
 Responde SOLO con JSON
 {{"titulo": "título corto que intrigue, máx 60 caracteres", "descripcion": "2 frases y 3 hashtags",
- "premisa": "personaje + acción + conflicto en una frase", "logline": "150 a 300 caracteres",
+ "premisas": ["solo en amor: 4 premisas distintas en una frase cada una"], "premisa": "la elegida: personaje + acción + conflicto en una frase", "logline": "150 a 300 caracteres",
  "lugar": "lugar real de México en mayúsculas o vacío en amor", "hora_inicio": "1:57 a.m. o vacío",
  "personajes": [{{"id": "corto_sin_espacios", "nombre": "", "voz": "una de la lista", "quiere": "", "necesita": "", "aspecto": "edad, ropa, peinado en 6 palabras"}}],
  "narrador_voz": "narrador_suspenso o narradora_drama (solo terror)",
@@ -130,7 +138,8 @@ Revisa en este orden y corrige:
 5. Diálogo con subtexto, fiel a cada personaje, español de México natural.
 6. Lo que no se ve no existe: nada de pensamientos explicados.
 7. Golpe final corto y que reencuadre todo (terror) o invitación concreta y reflexión que no repita (amor).
-8. Largo total: terror 140 a 200 palabras, amor 110 a 170. Amor: frases de 2 a 9 palabras, simples, sin poesía, que duelan.
+8. Largo total: terror 140 a 200 palabras, amor 80 a 140. Amor: frases de 1 a 8 palabras, simples, sin poesía, que duelan,
+   con un detalle propio de esta pareja y nada de la lista de gastados.
 9. Estructura dopamínica: gancho que abre un bucle en 2 segundos, una micro recompensa cada 2 o 3 líneas, bucles
    anidados, lo más fuerte al final. Marca la línea exacta donde el espectador se iría y arréglala.
 
@@ -298,7 +307,7 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
         nuevas = _normalizar_lineas(aud)
         ids = {p["id"] for p in base.get("personajes") or []} | {"narrador"}
         palabras = sum(len(l["texto"].split()) for l in nuevas)
-        if nuevas and all(l.get("quien") in ids for l in nuevas) and 100 <= palabras <= 240:
+        if nuevas and all(l.get("quien") in ids for l in nuevas) and (70 if genero == "amor" else 100) <= palabras <= 240:
             base["lineas_original"], base["lineas"] = base["lineas"], nuevas
             base["resaltar"] = aud.get("resaltar") or base.get("resaltar")
             if aud.get("cierre"):
@@ -306,6 +315,8 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
         base["auditoria"] = {k: aud.get(k) for k in ("calificacion", "problemas", "funciona")}
     except Exception as err:
         base["auditoria"] = {"error": str(err)[:200]}
+    if genero == "amor":
+        return _cerrar(base, genero, {"sets": {}, "escenas": []})
     aviso("Dirigiendo las escenas 3D")
     try:
         from . import catalogo
@@ -321,6 +332,10 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
                    f"LUGAR {base.get('lugar', '')}  HORA {base.get('hora_inicio', '')}\n\nLÍNEAS\n{numeradas}", 20000)
     if len(dire.get("escenas") or []) < 4:
         raise ValueError("El director no armó suficientes escenas. Intenta de nuevo.")
+    return _cerrar(base, genero, dire)
+
+
+def _cerrar(base, genero, dire):
     voces = {p["id"]: p.get("voz", "hombre_joven") for p in base.get("personajes") or []}
     voces["narrador"] = base.get("narrador_voz") or ("narrador_suspenso" if genero == "terror" else "narradora_drama")
     base["guion"] = " ".join(l["texto"] for l in base["lineas"])

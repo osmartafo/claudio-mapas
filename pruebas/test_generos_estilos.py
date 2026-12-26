@@ -7,12 +7,20 @@ from story import generos, estilos
 
 
 class Generos(Base):
-    def test_amor_apagado_por_defecto(self):
-        self.assertTrue(generos.apagado("amor"))
+    def test_amor_prendido_por_defecto(self):
+        self.assertFalse(generos.apagado("amor"))
         self.assertFalse(generos.apagado("terror"))
         self.assertFalse(generos.apagado(None))
         self.assertIn("amor", generos.aviso("amor"))
         self.assertTrue(generos.aviso("otro"))
+
+    def test_se_apaga_con_la_variable(self):
+        import importlib
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"STORY_APAGADOS": "amor"}):
+            g = importlib.reload(generos)
+            self.assertTrue(g.apagado("amor"))
+        importlib.reload(generos)
 
 
 class Estilos(Base):

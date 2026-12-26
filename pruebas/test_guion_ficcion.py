@@ -66,3 +66,18 @@ class Corto(Base):
                    json.dumps({"escenas": [{"linea": i} for i in range(1, 6)]})])
         spec = gf.escribir_ficcion("idea", "terror")  # hoy: KeyError 'id' después de pagar tres llamadas
         self.assertIn("narrador", spec["voces"])
+
+
+class CortoAmor(Corto):
+    def test_amor_no_paga_la_direccion_3d(self):
+        c = self._con([self._base([{"id": "dani", "nombre": "Dani", "voz": "hombre_joven"}]), '{"calificacion": 8}'])
+        spec = gf.escribir_ficcion("devolver las llaves", "amor")
+        self.assertEqual(spec["modo"], "amor")
+        self.assertEqual(spec["escenas"], [])
+        self.assertEqual(len(c.llamadas), 2)  # guion y auditoría; sin director de escenas
+        self.assertEqual(spec["voces"]["narrador"], "narradora_drama")
+
+    def test_prompt_de_amor_ya_no_da_ejemplos_para_copiar(self):
+        p = gf._plantilla(gf.PASO_FICCION, "amor")
+        self.assertIn("PROHIBIDO por gastado", p)
+        self.assertIn("premisas", p)

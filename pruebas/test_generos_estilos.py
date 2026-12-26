@@ -2,13 +2,16 @@
 from pruebas import _entorno
 from pruebas._entorno import Base
 import json, os
+from unittest import mock
 
 from story import generos, estilos
 
 
 class Generos(Base):
-    def test_amor_apagado_por_defecto(self):
-        self.assertTrue(generos.apagado("amor"))
+    def test_todo_prendido_y_se_puede_apagar(self):
+        self.assertFalse(generos.apagado("amor"))
+        with mock.patch.object(generos, "APAGADOS", {"amor"}):
+            self.assertTrue(generos.apagado("amor"))
         self.assertFalse(generos.apagado("terror"))
         self.assertFalse(generos.apagado(None))
         self.assertIn("amor", generos.aviso("amor"))

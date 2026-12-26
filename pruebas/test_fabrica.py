@@ -164,8 +164,7 @@ class Limpia(Base):
 
 class TiposApagados(Base):
     def test_no_gasta_en_un_corto_de_amor_apagado(self):
-        self.assertTrue(generos.apagado("amor"))
-        with mock.patch("story.guionista.escribir_curiosidad") as cur, mock.patch("story.guionista.escribir") as esc:
+        with mock.patch.object(generos, "APAGADOS", {"amor"}), mock.patch("story.guionista.escribir_curiosidad") as cur, mock.patch("story.guionista.escribir") as esc:
             with self.assertRaises(RuntimeError):
                 fabrica.hacer_video("Corto de amor: la playlist", aviso=lambda *a: None)
         cur.assert_not_called()

@@ -101,41 +101,46 @@ def _terror(duracion, ruta, rng):
 
 
 def _amor(duracion, ruta, rng):
-    """Noche tranquila: piano eléctrico cálido en tono mayor, colchón suave y arpegio lento, tipo lo-fi."""
-    progs = [[("C", "M"), ("G", "M"), ("A", "m"), ("F", "M")], [("F", "M"), ("A", "m"), ("G", "M"), ("C", "M")],
-             [("D", "M"), ("A", "M"), ("B", "m"), ("G", "M")]]
+    """Desamor: un piano con fieltro, lento y en tono menor, casi vacío, sobre cuerdas graves que apenas respiran."""
+    progs = [[("A", "m"), ("F", "M"), ("D", "m"), ("E", "m")], [("D", "m"), ("A#", "M"), ("G", "m"), ("A", "m")],
+             [("E", "m"), ("C", "M"), ("A", "m"), ("B", "m")], [("C", "m"), ("G#", "M"), ("F", "m"), ("G", "m")]]
     prog = progs[rng.integers(len(progs))]
     total = int(SR * (duracion + 3))
-    izq = np.zeros(total)
-    der = np.zeros(total)
-    compas = 4.0
-    for k in range(int(duracion / compas) + 2):
+    izq, der = np.zeros(total), np.zeros(total)
+    compas = 5.2
+
+    def tecla(f, en, fuerza, lado):
+        o, d = int(en * SR), int(4.2 * SR)
+        d = min(d, total - o)
+        if o < 0 or d <= 0:
+            return
+        t = np.arange(d) / SR
+        n = sum(a * np.sin(2 * np.pi * f * k * (1 + 0.0004 * k * k) * t) * np.exp(-t * (0.9 + 0.75 * k))
+                for k, a in ((1, 1.0), (2, 0.34), (3, 0.12), (4, 0.05)))
+        n *= np.minimum(1, t / 0.012) * np.clip((d / SR - t) / 0.3, 0, 1) * fuerza
+        izq[o:o + d] += n * (1.25 - lado)
+        der[o:o + d] += n * (0.25 + lado)
+
+    motivo = [(0.0, 2), (1.3, 1), (2.6, 0), (3.9, 1)]  # baja y no resuelve
+    for k in range(int(duracion / compas) + 1):
         raiz, tipo = prog[k % len(prog)]
-        ini = int(k * compas * SR)
-        fin = min(total, ini + int((compas + 2) * SR))
-        tt = np.arange(fin - ini) / SR
-        env = np.minimum(1, tt / 1.2) * np.clip((compas + 2 - tt) / 2, 0, 1)
-        for f in acorde(raiz, tipo, 3)[:3]:
-            v = (np.sin(2 * np.pi * f * tt) + 0.3 * np.sin(4 * np.pi * f * tt)) * env * 0.05
-            izq[ini:fin] += v
-            der[ini:fin] += v
-        f0 = hz(raiz, 2)
-        izq[ini:fin] += np.sin(2 * np.pi * f0 * tt) * env * 0.12
-        der[ini:fin] += np.sin(2 * np.pi * f0 * tt) * env * 0.12
+        ini = k * compas
+        a, b = int(ini * SR), min(total, int((ini + compas + 2.5) * SR))
+        t = np.arange(b - a) / SR
+        env = np.minimum(1, t / 2.0) * np.clip((compas + 2.5 - t) / 2.5, 0, 1)
+        if k:  # las cuerdas entran después del primer compás: el gancho suena casi solo
+            for f in acorde(raiz, tipo, 2)[:3]:
+                for lado, desafina in ((izq, 0.9985), (der, 1.0015)):
+                    lado[a:b] += sum(np.sin(2 * np.pi * f * desafina * h * t) / h ** 1.7 for h in range(1, 5)) * env * 0.022
+        tecla(hz(raiz, 2), ini, 0.16, 0.45)
         notas = acorde(raiz, tipo, 4)
-        for j in range(4):  # arpegio lento de piano eléctrico
-            f = notas[(j + k) % len(notas)]
-            o = ini + int(j * compas / 4 * SR)
-            d = int(2.2 * SR)
-            if o + d < total and rng.random() < 0.85:
-                tp = np.arange(d) / SR
-                n = (np.sin(2 * np.pi * f * tp + 0.8 * np.sin(2 * np.pi * f * 2 * tp) * np.exp(-tp * 4)))
-                n *= np.exp(-tp * 2.2) * np.minimum(1, tp / 0.006) * 0.08
-                pan = 0.35 + 0.3 * (j % 2)
-                izq[o:o + d] += n * (1 - pan) * 2
-                der[o:o + d] += n * pan * 2
-    izq = _reverb(_paso_bajo(izq, 3200), segundos=2.6, mezcla=0.35, rng=rng)
-    der = _reverb(_paso_bajo(der, 3200), segundos=2.6, mezcla=0.35, rng=rng)
+        for en, cual in motivo:
+            if en == 0 or rng.random() < 0.72:
+                tecla(notas[cual], ini + en + rng.uniform(-0.03, 0.05), 0.13 * rng.uniform(0.75, 1.0), 0.6)
+        if k % 4 == 3:
+            tecla(hz(raiz, 5), ini + 2.0, 0.05, 0.8)
+    izq = _reverb(_paso_bajo(izq, 2100), segundos=3.8, mezcla=0.42, rng=rng)
+    der = _reverb(_paso_bajo(der, 2100), segundos=3.8, mezcla=0.42, rng=rng)
     return _guardar(izq, der, duracion, ruta)
 
 

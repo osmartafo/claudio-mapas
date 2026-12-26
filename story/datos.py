@@ -3,7 +3,26 @@
 En Railway eso solo pasa si hay un volumen montado en /data. Sin volumen, cada actualización borra temas hechos,
 estado del piloto y tokens de YouTube y TikTok, así que el bot lo avisa en vez de seguir como si nada.
 """
-import glob, os, shutil, time
+import glob, json, os, shutil, tempfile, time
+
+
+def guardar_json(ruta, datos, indent=None):
+    """Escribe el JSON completo en un archivo aparte y lo cambia de un golpe: un corte a la mitad nunca deja el archivo roto."""
+    carpeta = os.path.dirname(os.path.abspath(ruta))
+    os.makedirs(carpeta, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(ruta) + ".", suffix=".tmp", dir=carpeta)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=indent)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, ruta)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def persistente():

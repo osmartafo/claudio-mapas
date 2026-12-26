@@ -3,12 +3,15 @@
 Cada error que el bot registra con logging.exception se guarda en /data/errores.json (los últimos 200),
 sin llaves ni tokens. Un servidor web mínimo los muestra en
   /salud     si el bot está vivo y si está produciendo un video en este momento
-  /errores   la lista de errores, en JSON
+  /errores   la lista de errores, en JSON. Solo con la clave de la variable STORY_MONITOR_CLAVE:
+             /errores?clave=LA_CLAVE o el encabezado X-Clave. Sin esa variable, /errores no existe.
 Para que se vea desde fuera, en Railway hay que generar un dominio público para el servicio
 (Settings, Networking, Generate Domain). Una tarea programada lo lee cada 48 horas y corrige el código.
 """
-import json, logging, os, re, threading, time, traceback
+import hmac, json, logging, os, re, threading, time, traceback, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .datos import guardar_json
 
 CARPETA = "/data" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "datos_locales")
 ARCHIVO = os.path.join(CARPETA, "errores.json")
@@ -36,6 +39,9 @@ _PATRONES = [
     (re.compile(r"EAA[A-Za-z0-9]{20,}"), "EAA***"),
     (re.compile(r"GOCSPX-[\w-]+"), "GOCSPX-***"),
     (re.compile(r"sk-ant-[\w-]+"), "sk-ant-***"),
+    (re.compile(r"1//[\w-]{6,}"), "1//***"),            # permisos de Google (YouTube)
+    (re.compile(r"ya29\.[\w.-]+"), "ya29.***"),
+    (re.compile(r"\b(act|rft)\.[\w.!*-]{6,}"), r"\1.***"),  # permisos de TikTok
     (re.compile(r"bot\d{6,}:[\w-]+"), "bot***"),
     (re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}"), "***"),
     (re.compile(r"(access_token|token|key|secret|code|refresh_token)=([^&\s\"']+)", re.I), r"\1=***"),
@@ -68,8 +74,7 @@ def registrar(donde, mensaje, detalle=""):
         lista.append({"cuando": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " UTC", "donde": donde,
                       "mensaje": limpiar(mensaje)[:800], "detalle": limpiar(detalle)[-3000:], "version": VERSION})
         try:
-            os.makedirs(CARPETA, exist_ok=True)
-            json.dump(lista[-200:], open(ARCHIVO, "w"), ensure_ascii=False, indent=1)
+            guardar_json(ARCHIVO, lista[-200:], indent=1)
         except Exception:
             pass
 
@@ -105,7 +110,28 @@ class _Captura(logging.Handler):
         registrar(record.name if record.name != "root" else "bot", mensaje, detalle)
 
 
+def _rango(texto, tam):
+    """Rango pedido como (inicio, fin), None si no hay rango válido (se manda completo) o False si está fuera (416)."""
+    m = re.fullmatch(r"bytes=(\d*)-(\d*)", (texto or "").strip())
+    if not m or not (m.group(1) or m.group(2)):
+        return None
+    if not m.group(1):  # "bytes=-10": los últimos 10
+        n = int(m.group(2))
+        return (max(0, tam - n), tam - 1) if n and tam else False
+    ini = int(m.group(1))
+    fin = min(int(m.group(2)), tam - 1) if m.group(2) else tam - 1
+    if m.group(2) and int(m.group(2)) < ini:
+        return None
+    return (ini, fin) if ini < tam else False
+
+
 class _Web(BaseHTTPRequestHandler):
+    def _con_clave(self):
+        clave = os.environ.get("STORY_MONITOR_CLAVE", "").strip()
+        q = urllib.parse.parse_qs(self.path.partition("?")[2])
+        dada = self.headers.get("X-Clave") or (q.get("clave") or [""])[0]
+        return bool(clave) and hmac.compare_digest(clave.encode(), dada.encode())
+
     def _json(self, datos, codigo=200):
         cuerpo = json.dumps(datos, ensure_ascii=False, indent=1).encode()
         self.send_response(codigo)
@@ -120,11 +146,15 @@ class _Web(BaseHTTPRequestHandler):
             return self._json({"error": "no existe"}, 404)
         tam = os.path.getsize(dato[0])
         ini, fin = 0, tam - 1
-        rango = self.headers.get("Range", "")
-        if rango.startswith("bytes="):
-            a, _, b = rango[6:].partition("-")
-            ini = int(a or 0)
-            fin = min(int(b) if b else tam - 1, tam - 1)
+        rango = _rango(self.headers.get("Range"), tam)
+        if rango is False:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{tam}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if rango:
+            ini, fin = rango
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {ini}-{fin}/{tam}")
         else:
@@ -157,8 +187,10 @@ class _Web(BaseHTTPRequestHandler):
             return self._video(ruta[3:-4])
         if ruta in ("", "/salud"):
             self._json({"vivo": True, "version": VERSION, "minutos_encendido": int((time.time() - INICIO) / 60),
-                        "produciendo": estado_bot.get("ahora"), "errores_guardados": len(_leer())})
-        elif ruta == "/errores":
+                        # el tema del próximo video no es público: sin clave solo se dice si hay uno en curso
+                        "produciendo": estado_bot.get("ahora") if self._con_clave() else bool(estado_bot.get("ahora")),
+                        "errores_guardados": len(_leer())})
+        elif ruta == "/errores" and self._con_clave():
             self._json(_leer())
         else:
             self._json({"error": "no existe"}, 404)

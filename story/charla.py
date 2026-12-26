@@ -18,7 +18,7 @@ REGLAS
 - Sin markdown, sin asteriscos, sin negritas. Texto plano.
 - Si te piden ideas o temas, pon de 6 a 8 en la lista "ideas": frases cortas (máximo 10 palabras cada una), sin explicación.
   Si pide cortos de terror o de amor, escríbelos como "Corto de terror: el taquero que cierra a las dos" o
-  "Corto de amor: la playlist que hiciste antes de conocerla".
+  "Corto de amor: todavía compro dos cafés".
   Mezcla: unas 6 de cada 10 de curiosidades (la pieza de un objeto cotidiano que "no está de adorno", un mito que todos creen
   y es falso, una rareza del cuerpo, los animales o la naturaleza, cómo funciona algo de casa) y unas 3 de cada 10 de historia
   o geografía con mapa (por qué un país, frontera, isla o ciudad es como es). Escríbelas como afirmación que sorprende
@@ -48,9 +48,29 @@ CORTOS DE AMOR APAGADOS
 historial = defaultdict(lambda: deque(maxlen=16))
 
 
+def _pedido(video):
+    """La IA a veces manda "video": "Alaska" en vez del objeto. Regresa siempre un dict con tema, o None."""
+    if isinstance(video, str) and video.strip().lower() not in ("", "null", "none", "false", "no"):
+        return {"tema": video.strip()}
+    if isinstance(video, dict) and isinstance(video.get("tema"), str) and video["tema"].strip():
+        return video
+    return None
+
+
 def responder(chat_id, texto):
     h = historial[chat_id]
     h.append({"role": "user", "content": texto})
+    while h and h[0]["role"] != "user":  # al llenarse, el historial se corta por la mitad: la API pide empezar con el usuario
+        h.popleft()
+    try:
+        return _responder(h)
+    except Exception:
+        if h and h[-1]["role"] == "user":  # el mensaje que no tuvo respuesta no se queda estorbando en el historial
+            h.pop()
+        raise
+
+
+def _responder(h):
     c = anthropic.Anthropic()
     params = dict(model=MODELO, max_tokens=4000, messages=list(h),
                   system=[{"type": "text", "text": SISTEMA, "cache_control": {"type": "ephemeral"}}],
@@ -68,8 +88,8 @@ def responder(chat_id, texto):
     except Exception:
         datos = {"respuesta": salida or "No te entendí, ¿me lo repites?", "video": None}
     h.append({"role": "assistant", "content": json.dumps(datos, ensure_ascii=False)})
-    ideas = [str(i).strip() for i in (datos.get("ideas") or []) if str(i).strip()][:8]
-    return datos.get("respuesta") or "Va.", datos.get("video"), ideas
+    ideas = [str(i).strip() for i in (datos.get("ideas") if isinstance(datos.get("ideas"), list) else []) if str(i).strip()][:8]
+    return datos.get("respuesta") or "Va.", _pedido(datos.get("video")), ideas
 
 
 def transcribir(audio_bytes):

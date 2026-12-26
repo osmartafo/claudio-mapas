@@ -53,12 +53,27 @@ def generar(texto, ruta_mp3, ruta_palabras, api_key=None, voz_id=None, respaldos
     d = r.json()
     open(ruta_mp3, "wb").write(base64.b64decode(d["audio_base64"]))
     al = d.get("normalized_alignment") or d["alignment"]
-    palabras = a_palabras(al["characters"], al["character_start_times_seconds"], al["character_end_times_seconds"])
-    # las acotaciones de actuación de eleven_v3 ([susurra], [sighs]) no se escriben en pantalla
-    palabras = [w for w in palabras if "[" not in w["p"] and "]" not in w["p"]]
+    # las acotaciones de actuación de eleven_v3 ([susurra], [en voz baja]) no se escriben en pantalla
+    palabras = a_palabras(*sin_acotaciones(al["characters"], al["character_start_times_seconds"], al["character_end_times_seconds"]))
     duracion = palabras[-1]["t1"] + 0.3 if palabras else 0
     json.dump({"duracion": duracion, "palabras": palabras}, open(ruta_palabras, "w"), ensure_ascii=False)
     return ruta_mp3, ruta_palabras
+
+
+def sin_acotaciones(chars, ini, fin):
+    """Quita letra por letra todo lo que va entre corchetes, aunque la acotación tenga varias palabras.
+    Un corchete que nunca se cierra solo quita el signo, no el resto de la frase."""
+    fuera, i, n = set(), 0, len(chars)
+    while i < n:
+        if chars[i] == "[":
+            j = next((k for k in range(i + 1, n) if chars[k] == "]"), None)
+            fuera.update(range(i, j + 1) if j is not None else [i])
+            i = j if j is not None else i
+        elif chars[i] == "]":
+            fuera.add(i)
+        i += 1
+    # la acotación deja un espacio en su lugar, para no pegar dos palabras ("hola[sighs]adiós")
+    return ([" " if k in fuera else c for k, c in enumerate(chars)], ini, fin)
 
 
 def a_palabras(chars, ini, fin):

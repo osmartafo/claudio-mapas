@@ -40,7 +40,7 @@ class Generar(Base):
             voz.generar("hola", os.path.join(self.tmp, "v.mp3"), os.path.join(self.tmp, "p.json"), api_key="k")
         self.assertIn("quota exceeded", str(ctx.exception))
 
-    @unittest.expectedFailure  # error #25
+    # antes fallaba, error #25
     def test_acotacion_de_varias_palabras_no_sale_en_subtitulos(self):
         HTTPFalso([("post", "text-to-speech", respuesta_voz("[en voz baja] no abras"))]).instalar(self)
         pal = os.path.join(self.tmp, "p.json")

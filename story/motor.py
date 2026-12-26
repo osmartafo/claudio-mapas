@@ -493,12 +493,12 @@ class Short:
         elegidos = {}
         for e in self.escenas:
             for o in ((e.get("modelo") or {}).get("objetos") or []) if e.get("tipo") == "3d" else []:
-                cat = o.get("catalogo")
+                cat = o.get("catalogo") or o.get("fijo")
                 if not cat or o.get("archivo"):
                     continue
                 if cat not in elegidos:
                     try:
-                        elegidos[cat] = catalogo.obtener(cat)
+                        elegidos[cat] = catalogo.obtener_fijo(cat) if o.get("fijo") else catalogo.obtener(cat)
                     except Exception as err:
                         print("catálogo:", err)
                         elegidos[cat] = None
@@ -1152,16 +1152,27 @@ class Short:
         cmd += ["-t", f"{self.duracion:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart", tmp]
         pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        sup = skia.Surface(self.W, self.H)
-        total = int(self.duracion * FPS)
-        for n in range(total):
-            if progreso and n % 150 == 0:
-                progreso(n / total)
-            with sup as c:
-                self.dibujar(c, n / FPS)
-            pr.stdin.write(sup.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType).tobytes())
-        pr.stdin.close()
-        if pr.wait() != 0:
-            raise RuntimeError("ffmpeg falló al renderizar")
-        os.replace(tmp, salida)
+        try:
+            sup = skia.Surface(self.W, self.H)
+            total = int(self.duracion * FPS)
+            for n in range(total):
+                if progreso and n % 150 == 0:
+                    progreso(n / total)
+                with sup as c:
+                    self.dibujar(c, n / FPS)
+                pr.stdin.write(sup.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType).tobytes())
+            pr.stdin.close()
+            if pr.wait() != 0:
+                raise RuntimeError("ffmpeg falló al renderizar")
+            os.replace(tmp, salida)
+        finally:  # si un cuadro truena, ffmpeg no se queda vivo esperando datos ni deja el archivo a medias
+            if pr.poll() is None:
+                pr.kill()
+            try:
+                pr.stdin.close()
+            except OSError:
+                pass
+            pr.wait()
+            if os.path.exists(tmp):
+                os.remove(tmp)
         return salida

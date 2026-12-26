@@ -204,12 +204,16 @@ APIs reales (se usaron simulaciones).
 ## Medio
 
 ### 15. `/salud` dice "produciendo" para siempre
+**Corregido (25 de diciembre de 2026):** se limpia en el `finally`.
+
 - **Dónde:** `story/bot.py:676` pone `monitor.estado_bot["ahora"]` y el `finally` de `715` no lo limpia; si
   `msg.reply_text` de la línea 679 falla, tampoco se limpia `estado["ahora"]`.
 - **Reproducir:** prueba `test_bot.Produccion.test_salud_deja_de_decir_produciendo_al_terminar`.
 - **Corrección:** limpiar ambos en el `finally` y meter la tarjeta dentro del `try`.
 
 ### 16. Botones de ideas viejos producen otra idea después de reiniciar
+**Corregido (25 de diciembre de 2026):** los botones llevan un número al azar: uno viejo ya no produce otra idea.
+
 - **Dónde:** `story/bot.py:26, 50, 114-121, 768`.
 - **Qué falla:** `ideas_guardadas` y `contador["idea"]` viven en memoria; tras reiniciar, el id 1 vuelve a usarse,
   así que el botón "idea:1" de ayer produce la idea nueva número 1 (se paga un video que nadie pidió). El aviso de
@@ -219,6 +223,8 @@ APIs reales (se usaron simulaciones).
   arranque (`idea:<arranque>:<n>`).
 
 ### 17. Piloto: cuentas y horarios
+**Corregido (25 de diciembre de 2026):** el cupo se cuenta al subir con éxito y con la fecha de YouTube; publicar ya no frena los turnos; avisa si se reinició a media producción.
+
 - **Dónde:** `story/bot.py:313-319`, `378-383`, `300-320`.
 - **Qué falla:**
   - El cupo de YouTube se cuenta antes de subir: una subida fallida gasta cupo (prueba
@@ -234,6 +240,8 @@ APIs reales (se usaron simulaciones).
   publicar en una tarea aparte para no bloquear el ciclo; guardar "en curso" y avisar al reiniciar.
 
 ### 18. YouTube
+**Corregido (25 de diciembre de 2026):** el permiso recién conectado gana sobre la variable; la subida se reanuda sin duplicar.
+
 - **Dónde:** `story/youtube.py:33-35`, `69-70`, `92-115`, `17`; `.gitignore`.
 - **Qué falla:**
   - `YOUTUBE_REFRESH_TOKEN` gana sobre el permiso recién conectado: si la variable vence o se revoca, reconectar con
@@ -251,6 +259,8 @@ APIs reales (se usaron simulaciones).
   archivos a `.gitignore` y guardarlos con escritura atómica.
 
 ### 19. TikTok
+**Corregido (25 de diciembre de 2026):** espera el resultado real y la liga lleva el usuario correcto.
+
 - **Dónde:** `story/tiktok.py:124-132`, `128`, `56-61`, `18`.
 - **Qué falla:** si la publicación sigue "procesando" a los 5 minutos, regresa `https://www.tiktok.com/` como si
   hubiera salido bien y el bot pone ✅ (prueba `test_publicacion.TikTok.test_si_sigue_procesando_no_lo_reporta_como_publicado`).
@@ -261,6 +271,8 @@ APIs reales (se usaron simulaciones).
   `username` de `cuenta()`; escritura atómica; manejar respuestas no JSON.
 
 ### 20. Facebook: token en memoria para siempre y reintentos inútiles
+**Corregido (25 de diciembre de 2026):** el token se renueva cada hora y los errores definitivos no se reintentan.
+
 - **Dónde:** `story/facebook.py:19-31`, `34-41`, `79-94`, `194-218`, `60-73`.
 - **Qué falla:** si el canje del token de página falla una vez (red), se guarda el token crudo para siempre (prueba
   `test_publicacion.Facebook.test_un_fallo_de_red_al_canjear_el_token_no_se_queda_para_siempre`). `_token_crudo`
@@ -272,6 +284,8 @@ APIs reales (se usaron simulaciones).
   códigos 190, 10, 200; antes de reintentar un reel, consultar el estado del `video_id`.
 
 ### 21. Servidor del monitor
+**Corregido (25 de diciembre de 2026):** `/errores` pide clave (`STORY_MONITOR_CLAVE`) y `/salud` ya no enseña el tema.
+
 - **Dónde:** `story/monitor.py:104-114`, `134-144`, `72`, `35-43`.
 - **Qué falla:** `/errores` y `/salud` son públicos si se genera dominio en Railway (muestran temas, rutas y
   trazas); rangos `bytes=-N` dan los primeros bytes en lugar de los últimos; un rango fuera del archivo responde 206
@@ -282,6 +296,8 @@ APIs reales (se usaron simulaciones).
   416; escritura atómica; agregar patrones `1//[\w-]+`, `ya29\.[\w.-]+`, `act\.[\w.]+`, `rft\.[\w.]+`.
 
 ### 22. Plática: historial y respuestas raras
+**Corregido (25 de diciembre de 2026):** el historial siempre queda en orden.
+
 - **Dónde:** `story/charla.py:48-72`, `story/bot.py:576-578`.
 - **Qué falla:** con `deque(maxlen=16)`, desde el noveno mensaje el historial que se manda empieza con un mensaje
   del asistente (si la API exige empezar con el usuario, la plática da 400 hasta reiniciar). Si una llamada falla, el
@@ -293,6 +309,8 @@ APIs reales (se usaron simulaciones).
   falla; aceptar `video` como texto (`{"tema": video}`) o ignorarlo si no es dict.
 
 ### 23. Un `ajustes.json` dañado borra todos los ajustes
+**Corregido (25 de diciembre de 2026):** se guarda respaldo y se rescata lo que se pueda.
+
 - **Dónde:** `story/ajustes.py:24-28` (`_leer` regresa `{}` ante cualquier error) y `31-35`; `story/bot.py:949`
   escribe sin candado.
 - **Qué falla:** si el archivo queda ilegible, el siguiente guardado escribe solo la llave nueva: se pierden temas,
@@ -302,6 +320,8 @@ APIs reales (se usaron simulaciones).
   sobrescribir; `fsync` antes de `os.replace`; usar las funciones con candado en `avisar_actualizacion`.
 
 ### 24. Cortos: personajes inventados y guiones que truenan al final
+**Corregido (25 de diciembre de 2026):** los personajes mal formados se arreglan antes de pagar el resto.
+
 - **Dónde:** `story/guion_ficcion.py:252-253`, `297`, `322`.
 - **Qué falla:** una línea en texto con dos puntos ("Eran las 2:00 de la mañana…") se parte en personaje
   `eran_las_2` y texto "00 de la mañana…"; ese personaje recibe voz propia. Si la IA manda personajes sin `id` (o
@@ -312,6 +332,8 @@ APIs reales (se usaron simulaciones).
   normalizar personajes (texto → `{"id": slug, "nombre": texto}`, generar `id` faltante) antes de usarlos.
 
 ### 25. Voz: acotaciones en los subtítulos y temporales sin borrar
+**Corregido (25 de diciembre de 2026):** las acotaciones no llegan a los subtítulos.
+
 - **Dónde:** `story/voz.py:58`, `story/voz.py:116`.
 - **Qué falla:** el filtro quita palabras con corchete, pero en "[en voz baja]" la palabra "voz" no tiene corchete y
   aparece en los subtítulos y en los tiempos. Cada corto deja una carpeta `dialogo_*` en `/tmp` que nunca se borra.
@@ -320,6 +342,8 @@ APIs reales (se usaron simulaciones).
   `a_palabras`; usar `tempfile.TemporaryDirectory()` o la carpeta del video.
 
 ### 26. Render: procesos y archivos que quedan colgados
+**Corregido (25 de diciembre de 2026):** se cierran procesos y se borran temporales aunque falle.
+
 - **Dónde:** `story/motor.py:1153-1166`, `story/bot.py:727-728`.
 - **Qué falla:** si `dibujar` lanza una excepción a media animación, el `ffmpeg` de `Popen` sigue vivo esperando
   datos y queda `*.tmp.mp4`. En `copia_telegram`, si `ffprobe` responde `N/A`, `float()` lanza `ValueError` y el
@@ -328,6 +352,8 @@ APIs reales (se usaron simulaciones).
   duración de la voz o 90 s si `ffprobe` no da número.
 
 ### 27. Lo que escribe la IA se publica sin filtro
+**Corregido (25 de diciembre de 2026):** sin ligas ni menciones ajenas; el piloto puede pedir tu visto bueno.
+
 - **Dónde:** `story/fabrica.py:162-171`, `story/guionista.py:39` (búsqueda web), `story/bot.py:377-385`.
 - **Qué falla:** título, descripción y "fuentes" salen de la IA después de leer páginas web y el piloto los publica
   en cuatro redes sin revisión. Una página con instrucciones ocultas puede meter ligas, menciones o texto ajeno en la
@@ -412,12 +438,9 @@ python -m unittest discover -s pruebas -t .
 `pruebas/prueba_total.py` y `pruebas/fotos_corto.py` no son parte de la batería (necesitan ffmpeg, skia y Chromium
 reales).
 
-Resultado (Python 3.13, pytest 9.1.1, 11 de diciembre de 2026):
+Resultado (Python 3.12, 25 de diciembre de 2026): 235 pasan, 1 omitida, 0 fallas.
 
-```
-pytest:    98 passed, 33 xfailed in 5.2s
-unittest:  Ran 131 tests ... OK (expected failures=33)
-```
+`test_recorrido.py` abre los 13 comandos y toca todos los botones que van apareciendo (59 distintos).
 
 | Archivo | Qué cubre | Pruebas | Fallas esperadas (error) |
 |---|---|---|---|
@@ -436,3 +459,19 @@ unittest:  Ran 131 tests ... OK (expected failures=33)
 
 Cuando se corrija un error, su prueba marcada empezará a pasar y la batería reportará "unexpected success": hay que
 quitar el `@unittest.expectedFailure` de esa prueba.
+
+
+---
+
+## Revisión del 25 de diciembre de 2026
+
+- **Amor, rehecho y prendido.** No quedó escrito por qué se apagó. Los cortos viejos usaban muñecos de caricatura sobre cajas grises, ropa
+  de colores, plática y música alegre: lo contrario de lo que pide el canal. Ahora no hay personas: habla alguien que ya terminó y se ven
+  8 lugares armados con modelos reales, en "antes" (cálido, están las dos cosas) y "ahora" (frío, falta una). Ver `story/amor.py`.
+- **Crítico, nuevo y corregido.** Desde el 11 de diciembre las curiosidades verticales se dibujaban con el motor de mapas, que ignora los objetos
+  3D: salían como un mapa vacío con subtítulos. `diorama.crear_short` ahora solo acepta mapas, y `prueba_total` revisa que haya imagen.
+- **Alto, nuevo y corregido.** El catálogo 3D entregaba el modelo más popular aunque fuera otra cosa: para "guitar" daba a Stitch de Disney y para
+  "blanket" un cadáver. Ahora se descartan personajes y marcas conocidas y se prefiere el objeto pedido y realista. La lista no puede ser completa.
+- **Terror, pendiente.** Sigue con los mismos muñecos de caricatura y con objetos hechos de figuras simples (el trompo es un cilindro). Rompe la
+  regla de estilo del canal. El camino natural es hacer lo mismo que en amor.
+- **3D.** El servidor local de archivos solo aceptaba 5 conexiones a la vez y algunas escenas con muchos modelos se caían. Corregido.

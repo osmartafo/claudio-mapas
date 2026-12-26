@@ -171,6 +171,13 @@ class RespaldoTest(unittest.TestCase):
     def tearDown(self):
         self.parche_reg.stop()
 
+    def test_las_curiosidades_no_van_al_motor_de_mapas(self):
+        # error crítico del 11 de diciembre: salían como un mapa vacío, sin el objeto 3D
+        for cambio in ({"modo": "curiosidades"}, {"escenas": [{"tipo": "3d", "modelo": {"objetos": []}}]}, {"formato": "horizontal"}):
+            s = diorama.crear_short(dict(SPEC, **cambio), self.voz, lambda: "clasico")
+            self.assertEqual(s, "clasico", cambio)
+        self.assertTrue(diorama.sirve(dict(SPEC, modo="mapas", formato="vertical")))
+
     def test_cae_al_clasico_si_el_diorama_no_se_arma(self):
         with mock.patch("story.diorama.motor.ShortDiorama", side_effect=RuntimeError("sin OpenGL")):
             s = diorama.crear_short(SPEC, self.voz, lambda: _Falso("clasico"))

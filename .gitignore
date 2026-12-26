@@ -13,6 +13,11 @@ ejemplos/*/musica.wav
 estilos_usados.json
 datos_locales/
 hechos.json
+publicados.json
+youtube.json
+tiktok.json
+*_tg.mp4
+*_ig*.mp4
 
 assets/tres/modelos/
 datos_locales/

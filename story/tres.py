@@ -5,7 +5,7 @@ toro, cápsula, cuña, engrane, resorte, tubo, plano), animaciones, etiquetas, f
 render_escena() guarda los cuadros como JPEG en una carpeta, y el motor de video los usa de fondo
 en lugar del mapa. Si algo falla, la escena cae a una tarjeta ilustrada en 2D y el video sale igual.
 """
-import base64, os, threading, time
+import base64, os, sys, threading, time
 from concurrent.futures import ProcessPoolExecutor, wait
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -19,10 +19,16 @@ CUADRO_MS = 20000  # un cuadro que tarda más que esto es un WebGL trabado: la e
 def _url():
     """Sirve assets/tres por http local (los módulos de JavaScript no cargan desde file://)."""
     if "url" not in _servidor:
-        srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(_Callado, directory=CARPETA_JS))
+        srv = _Servidor(("127.0.0.1", 0), partial(_Callado, directory=CARPETA_JS))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         _servidor["url"] = f"http://127.0.0.1:{srv.server_address[1]}/escena.html"
     return _servidor["url"]
+
+
+class _Servidor(ThreadingHTTPServer):
+    # la escena pide unos 20 módulos a la vez; con la fila de fábrica (5) se rechazan conexiones y la escena no carga
+    request_queue_size = 128
+    daemon_threads = True
 
 
 class _Callado(SimpleHTTPRequestHandler):
@@ -36,7 +42,9 @@ def render_escenas(trabajos, ancho=1080, alto=1920, fps=30, aviso=None):
     hechos = 0
     total = sum(max(1, round(seg * fps)) for _, seg, _ in trabajos) or 1
     with sync_playwright() as p:
-        nav = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+        # Railway no tiene tarjeta gráfica (swiftshader dibuja con el procesador); en una Mac de pruebas se usa la suya
+        gl = os.environ.get("STORY_3D_GL") or ("metal" if sys.platform == "darwin" else "swiftshader")
+        nav = p.chromium.launch(args=["--use-gl=angle", f"--use-angle={gl}", "--enable-unsafe-swiftshader",
                                       "--ignore-gpu-blocklist", "--disable-dev-shm-usage"])
         for modelo, seg, carpeta in trabajos:
             os.makedirs(carpeta, exist_ok=True)

@@ -74,6 +74,8 @@ def entorno_gl():
     (Mesa llvmpipe) o un Xvfb propio de 64x64 que se cierra al terminar."""
     global _xvfb
     env = dict(os.environ)
+    if sys.platform == "darwin":  # en Mac OpenGL funciona sin pantalla virtual (sirve para probar fuera de Railway)
+        return env
     if os.environ.get("STORY_GL") == "egl" or (not os.environ.get("DISPLAY") and _probar_egl()):
         env["STORY_GL"] = "egl"
         env.pop("DISPLAY", None)
@@ -167,12 +169,23 @@ def trabajar(trabajo, nombre_perfil):
                "-pix_fmt", "yuv420p", "-g", str(BLOQUE), tmp]
         ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         t0 = time.time()
-        for n in range(k * BLOQUE, min(total, (k + 1) * BLOQUE)):
-            ff.stdin.write(d.cuadro(n).tobytes())
-        ff.stdin.close()
-        if ff.wait() != 0:
-            raise RuntimeError(f"ffmpeg falló en el bloque {k}")
-        os.replace(tmp, destino)
+        try:
+            for n in range(k * BLOQUE, min(total, (k + 1) * BLOQUE)):
+                ff.stdin.write(d.cuadro(n).tobytes())
+            ff.stdin.close()
+            if ff.wait() != 0:
+                raise RuntimeError(f"ffmpeg falló en el bloque {k}")
+            os.replace(tmp, destino)
+        finally:  # si un cuadro truena, ffmpeg no se queda vivo ni deja el pedazo a medias
+            if ff.poll() is None:
+                ff.kill()
+            try:
+                ff.stdin.close()
+            except OSError:
+                pass
+            ff.wait()
+            if os.path.exists(tmp):
+                os.remove(tmp)
         n_cuadros = min(total, (k + 1) * BLOQUE) - k * BLOQUE
         with open(os.path.join(trabajo, "tiempos.log"), "a") as f:
             f.write(f"{k} {n_cuadros} {time.time() - t0:.2f} {os.getpid()}\n")

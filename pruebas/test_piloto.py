@@ -23,15 +23,18 @@ def reloj(hora, minuto):
 class Ciclo(Base):
     def correr_ciclo(self, hora, minuto, vueltas=3, piloto_uno=None):
         llamadas = {"sleep": 0}
+        ceder = bot.asyncio.sleep  # el de verdad: deja correr al piloto, que va en segundo plano
 
         async def dormir(seg):
             llamadas["sleep"] += 1
+            for _ in range(3):
+                await ceder(0)
             if llamadas["sleep"] > vueltas:
                 raise Alto()
 
         uno = piloto_uno or mock.AsyncMock()
         app = types.SimpleNamespace(bot=BotTG())
-        with mock.patch("datetime.datetime", reloj(hora, minuto)), mock.patch.object(bot.asyncio, "sleep", dormir), \
+        with mock.patch.object(bot, "datetime", reloj(hora, minuto)), mock.patch.object(bot.asyncio, "sleep", dormir), \
                 mock.patch.object(bot, "piloto_uno", uno):
             with self.assertRaises(Alto):
                 correr(bot.piloto_ciclo(app))
@@ -106,7 +109,7 @@ class Uno(Base):
 
     def test_pide_ideas_y_guarda_las_sobrantes(self):
         ideas = ["¿Por qué el pan se pone duro?", "¿Por qué bostezamos?", "Corto de amor: no se usa"]
-        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
+        with mock.patch.object(bot.generos, "APAGADOS", {"amor"}), mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
                 mock.patch.object(charla, "responder", return_value=("ok", None, ideas)):
             correr(bot.piloto_uno(self.app, 111))
         self.assertEqual(hv.call_args.args[0], ideas[0])
@@ -121,7 +124,7 @@ class Uno(Base):
 
     def test_respeta_el_cupo_diario_de_youtube(self):
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
-        hoy = bot.time.strftime("%Y-%m-%d")
+        hoy = bot.dia_youtube()
         for _ in range(bot.YT_MAX_DIA):
             ajustes.contar_hoy("yt", hoy)
         with mock.patch.object(bot, "hacer_video", side_effect=self.hacer):
@@ -176,10 +179,10 @@ class Uno(Base):
             correr(bot.piloto_uno(self.app, 111))
         self.assertEqual(cur.call_count, 1, "el segundo intento vuelve a escribir y cobrar el guion completo")
 
-    @unittest.expectedFailure  # error #17
+    # antes fallaba, error #17
     def test_una_subida_fallida_no_gasta_el_cupo_de_youtube(self):
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])
         with mock.patch.object(bot, "hacer_video", side_effect=self.hacer), \
                 mock.patch.object(bot.youtube, "subir", side_effect=RuntimeError("YouTube dijo 500")), self.assertLogs(level="ERROR"):
             correr(bot.piloto_uno(self.app, 111))
-        self.assertEqual(ajustes.visto_hoy("yt", bot.time.strftime("%Y-%m-%d")), 0)
+        self.assertEqual(ajustes.visto_hoy("yt", bot.dia_youtube()), 0)

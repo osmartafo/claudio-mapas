@@ -22,7 +22,7 @@ class Normalizar(Base):
         self.assertEqual(lineas[0]["quien"], "don_beto")
         self.assertEqual(datos["personajes"], [{"id": "don_beto", "nombre": "Don Beto", "voz": "hombre_joven"}])
 
-    @unittest.expectedFailure  # error #24
+    # antes fallaba, error #24
     def test_hora_con_dos_puntos_no_inventa_personaje(self):
         datos = {"personajes": [], "lineas": ["Eran las 2:00 de la mañana cuando sonó el teléfono"]}
         lineas = gf._normalizar_lineas(datos)
@@ -60,7 +60,7 @@ class Corto(Base):
             gf.escribir_ficcion("idea", "terror")
         self.assertEqual(len(c.llamadas), 3, "paso 1 con su reintento interno y un segundo intento")
 
-    @unittest.expectedFailure  # error #24
+    # antes fallaba, error #24
     def test_personajes_sin_id_no_tumban_el_corto(self):
         self._con([self._base([{"nombre": "Ana", "voz": "mujer_joven"}]), '{"calificacion": 8}',
                    json.dumps({"escenas": [{"linea": i} for i in range(1, 6)]})])

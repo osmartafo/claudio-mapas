@@ -1,5 +1,7 @@
 """Cortometrajes animados de amor y de terror.
 
+Los de amor no llevan personajes: son lugares y objetos reales (story/amor.py). Lo de personajes es para terror.
+
 Toma lo que escribe el guionista (personajes, líneas de diálogo, sets y escenas) y lo convierte en un corto vertical:
 personajes 3D de líneas facetadas con una luz en el pecho, cuartos y patios de noche, letreros de lugar y hora,
 pantallas de celular (llamadas, chats, notas de voz), subtítulos al estilo de cada género y una tarjeta final
@@ -179,7 +181,10 @@ class Corto(Short):
                 a = dict(e, _t1=mitad)
                 b = copy.deepcopy(e)
                 b["_t0"] = mitad
-                if b["modelo"].get("plano"):
+                if e.get("otra_toma"):  # los lugares de amor traen sus propios encuadres, ya probados
+                    ot = e["otra_toma"]
+                    b["modelo"].update(camara=ot["toma"], lente=ot["lente"], desenfoque=ot["desenfoque"])
+                elif b["modelo"].get("plano"):
                     tipo, _, resto = str(b["modelo"]["plano"]).partition(":")
                     otro = {"primer": "medio", "medio": "primer", "dos": "general", "general": "dos", "detalle": "dos",
                             "hombro": "dos", "pov": "dos", "nuca": "dos"}.get(tipo, "dos")

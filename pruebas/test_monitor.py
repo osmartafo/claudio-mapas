@@ -20,7 +20,7 @@ class Limpiar(Base):
         with mock.patch.dict(os.environ, {"LLAVE_RARA": "valor-secreto-muy-largo-123"}):
             self.assertNotIn("valor-secreto-muy-largo-123", monitor.limpiar("error con valor-secreto-muy-largo-123"))
 
-    @unittest.expectedFailure  # error #21
+    # antes fallaba, error #21
     def test_quita_tokens_que_solo_viven_en_archivos(self):
         # el refresh de YouTube y el token de TikTok se guardan en archivos, no en variables: limpiar no los conoce
         t = monitor.limpiar('{"refresh_token": "1//0gAbCdEf", "access_token": "act.1234567890abcdef"}')
@@ -101,17 +101,17 @@ class Web(Base):
         self.assertEqual((s, cuerpo, h["Content-Range"]), (206, bytes(range(10, 20)), "bytes 10-19/100"))
         self.assertEqual(self.pedir("/v/otro.mp4")[0], 404)
 
-    @unittest.expectedFailure  # error #21
+    # antes fallaba, error #21
     def test_rango_final_da_los_ultimos_bytes(self):
         s, h, cuerpo = self.pedir(self.ruta, {"Range": "bytes=-10"})
         self.assertEqual(cuerpo, bytes(range(90, 100)))
 
-    @unittest.expectedFailure  # error #21
+    # antes fallaba, error #21
     def test_rango_fuera_del_archivo_da_416(self):
         s, h, cuerpo = self.pedir(self.ruta, {"Range": "bytes=500-"})
         self.assertEqual(s, 416)
 
-    @unittest.expectedFailure  # error #21
+    # antes fallaba, error #21
     def test_errores_no_son_publicos(self):
         monitor.registrar("bot", "tema secreto del próximo video")
         s, _, _ = self.pedir("/errores")

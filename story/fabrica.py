@@ -61,6 +61,33 @@ TERROR = re.compile(r"\b(?:corto de terror|historia de miedo|historia de terror|
 AMOR = re.compile(r"\b(?:corto de amor|historia de amor|desamor|romance|romantic[oa]s?|corto romantico)\b")
 
 
+def _dominio(fuente):
+    """De una fuente (liga completa o texto) deja solo el sitio: "https://www.unam.mx/x?y=1" -> "unam.mx"."""
+    s = str(fuente or "").strip()
+    m = re.search(r"(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?=[/:?#\s)\],]|$)", s, re.I)
+    return m.group(1).lower() if m else ""
+
+
+def _sin_ligas(texto):
+    """El texto lo escribe una IA que leyó páginas de internet: nada de ligas, correos, menciones ni etiquetas HTML."""
+    s = re.sub(r"(?:https?://|www\.)\S+", "", str(texto or ""), flags=re.I)
+    s = re.sub(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}/\S+", "", s, flags=re.I)
+    s = re.sub(r"\S*@\S+", "", s)
+    s = re.sub(r"[<>]", "", s)
+    return re.sub(r"[ \t]{2,}", " ", s).strip()
+
+
+def textos_publicos(spec, tema):
+    """(título, descripción, fuentes) listos para publicar: el título cabe en YouTube y no trae saltos de línea."""
+    titulo = " ".join(_sin_ligas(spec.get("titulo") or "").split()) or " ".join(_sin_ligas(tema).split()) or marca.NOMBRE.title()
+    if len(titulo) > 100:
+        titulo = titulo[:99].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    fuentes = spec.get("fuentes")
+    fuentes = [fuentes] if isinstance(fuentes, str) else fuentes if isinstance(fuentes, list) else []
+    sitios = list(dict.fromkeys(x for x in (_dominio(f) for f in fuentes) if x))
+    return titulo, _sin_ligas(spec.get("descripcion"))[:1500], sitios
+
+
 def modo_de(tema):
     """Curiosidades, mapas, terror o amor. Los cortos se reconocen por su prefijo o por palabras del género.
     Los temas del banco curado ya traen su tipo; el resto se clasifica por palabras completas, sin acentos."""
@@ -202,11 +229,12 @@ def hacer_video(tema, horizontal=False, aviso=lambda *a: print(*a), nuevo=False,
                          progreso=lambda f: aviso(4, "Armando el video", f))
 
     revisar_final(video, short.duracion, getattr(short, "T_FIN", None))
-    texto = f"{spec.get('titulo', tema)}\n\n{spec.get('descripcion', '')}\n\nFuentes\n" + "\n".join(spec.get("fuentes", []))
+    titulo, descripcion, sitios = textos_publicos(spec, tema)
+    texto = f"{titulo}\n\n{descripcion}" + ("\n\nFuentes\n" + "\n".join(sitios) if sitios else "")
     if getattr(short, "creditos", None):
         texto += "\n\nModelos 3D (Objaverse, Sketchfab)\n" + "\n".join(short.creditos)
     if ficcion:
-        texto = f"{spec.get('titulo', tema)}\n\n{spec.get('descripcion', '')}\n\nCorto animado original de {marca.NOMBRE.title()}. Historia de ficción." + \
+        texto = f"{titulo}\n\n{descripcion}\n\nCorto animado original de {marca.NOMBRE.title()}. Historia de ficción." + \
             (("\n\nModelos 3D (Objaverse, Sketchfab)\n" + "\n".join(short.creditos)) if getattr(short, "creditos", None) else "") + \
             "\n\nMúsica original de " + marca.NOMBRE.title() + "."
     else:

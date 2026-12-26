@@ -2,15 +2,17 @@
 
 Variables
   YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET   del cliente OAuth "App de escritorio" del proyecto naked publicador
-  YOUTUBE_REFRESH_TOKEN                      opcional; si falta, se guarda al conectar con /youtube
+  YOUTUBE_REFRESH_TOKEN                      opcional; lo que se conecta con /youtube siempre gana sobre esta variable
   YOUTUBE_PRIVACIDAD                         private (por defecto), unlisted o public
 
 Conexión (una sola vez): el bot manda un enlace, el dueño entra con la cuenta del canal,
 el navegador termina en una página de localhost que no carga, y esa dirección completa se le pega al bot.
 Mientras Google no audite la app, YouTube deja los videos subidos por API en privado.
 """
-import json, os, re, urllib.parse
+import json, os, re, time, urllib.parse
 import requests
+
+from .datos import guardar_json
 
 REDIRECCION = "http://localhost:8765"
 ALCANCE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
@@ -30,13 +32,18 @@ def tiene_cliente():
     return bool(i and s)
 
 
-def _refresh():
-    if os.environ.get("YOUTUBE_REFRESH_TOKEN"):
-        return os.environ["YOUTUBE_REFRESH_TOKEN"].strip()
+def _permisos():
+    """Permisos guardados, del más nuevo al más viejo: primero el de /youtube y luego el de la variable."""
     try:
-        return json.load(open(ARCHIVO)).get("refresh_token")
+        with open(ARCHIVO) as f:
+            guardado = json.load(f).get("refresh_token")
     except Exception:
-        return None
+        guardado = None
+    return list(dict.fromkeys(x for x in (guardado, os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()) if x))
+
+
+def _refresh():
+    return next(iter(_permisos()), None)
 
 
 def configurado():
@@ -66,19 +73,23 @@ def conectar(texto):
     d = r.json()
     if not r.ok or not d.get("refresh_token"):
         raise RuntimeError(f"Google dijo {d.get('error_description') or d.get('error') or r.text[:200]}")
-    os.makedirs(CARPETA, exist_ok=True)
-    json.dump({"refresh_token": d["refresh_token"]}, open(ARCHIVO, "w"))
+    guardar_json(ARCHIVO, {"refresh_token": d["refresh_token"]})
     return canal(_acceso())
 
 
 def _acceso():
     i, s = _cliente()
-    r = requests.post("https://oauth2.googleapis.com/token", data={
-        "client_id": i, "client_secret": s, "refresh_token": _refresh(), "grant_type": "refresh_token"}, timeout=30)
-    d = r.json()
-    if not r.ok:
-        raise RuntimeError(f"Google dijo {d.get('error_description') or d.get('error')}. Vuelve a conectar con /youtube")
-    return d["access_token"]
+    d = {}
+    for permiso in _permisos() or [None]:
+        r = requests.post("https://oauth2.googleapis.com/token", data={
+            "client_id": i, "client_secret": s, "refresh_token": permiso, "grant_type": "refresh_token"}, timeout=30)
+        try:
+            d = r.json()
+        except ValueError:
+            d = {"error": f"error {r.status_code}"}
+        if r.ok and d.get("access_token"):
+            return d["access_token"]
+    raise RuntimeError(f"Google dijo {d.get('error_description') or d.get('error')}. Vuelve a conectar con /youtube")
 
 
 def canal(token=None):
@@ -89,10 +100,46 @@ def canal(token=None):
     return items[0]["snippet"]["title"] if items else "tu canal"
 
 
-def subir(ruta_video, texto, privacidad=None):
+def _enviar(destino, ruta_video, tam, intentos=5):
+    """Sube el archivo. Si se corta o YouTube falla (5xx), pregunta cuánto recibió y sigue desde ahí, sin empezar otra
+    subida (cada una gasta 1600 unidades de la cuota diaria y podría dejar el video dos veces)."""
+    desde, ultimo = 0, "sin respuesta"
+    for n in range(intentos):
+        try:
+            if n:
+                time.sleep(min(60, 5 * 2 ** (n - 1)))
+                q = requests.put(destino, headers={"Content-Length": "0", "Content-Range": f"bytes */{tam}"}, timeout=60)
+                if q.status_code in (200, 201):
+                    return q.json()
+                if q.status_code == 308:
+                    m = re.search(r"-(\d+)$", q.headers.get("Range", ""))
+                    desde = int(m.group(1)) + 1 if m else 0
+                elif q.status_code < 500:
+                    raise RuntimeError(f"YouTube dijo {q.status_code}: {q.text[:300]}")
+                else:
+                    ultimo = f"{q.status_code}: {q.text[:200]}"
+                    continue
+            cab = {"Content-Type": "video/mp4", "Content-Length": str(tam - desde)}
+            if desde:
+                cab["Content-Range"] = f"bytes {desde}-{tam - 1}/{tam}"
+            with open(ruta_video, "rb") as f:
+                f.seek(desde)
+                s = requests.put(destino, data=f, headers=cab, timeout=900)
+            if s.status_code in (200, 201):
+                return s.json()
+            if s.status_code != 308 and s.status_code < 500:
+                raise RuntimeError(f"YouTube dijo {s.status_code}: {s.text[:300]}")
+            ultimo = f"{s.status_code}: {s.text[:200]}"
+        except (requests.ConnectionError, requests.Timeout) as err:
+            ultimo = type(err).__name__
+    raise RuntimeError(f"YouTube no terminó de recibir el video tras {intentos} intentos ({ultimo})")
+
+
+def subir(ruta_video, texto, privacidad=None, horizontal=False):
+    texto = texto.replace("<", "").replace(">", "")  # YouTube rechaza el video completo si trae estos signos
     titulo, _, resto = texto.partition("\n")
-    titulo = titulo.strip()[:90]
-    if "#shorts" not in titulo.lower():
+    titulo = titulo.strip()[:90].strip() or "STORY"
+    if not horizontal and "#shorts" not in titulo.lower():
         titulo = (titulo + " #Shorts")[:100]
     cuerpo = {
         "snippet": {"title": titulo, "description": resto.strip()[:4900], "categoryId": "27",
@@ -108,8 +155,5 @@ def subir(ruta_video, texto, privacidad=None):
                       data=json.dumps(cuerpo), timeout=60)
     if not r.ok:
         raise RuntimeError(f"YouTube dijo {r.status_code}: {r.text[:300]}")
-    with open(ruta_video, "rb") as f:
-        s = requests.put(r.headers["Location"], data=f, headers={"Content-Type": "video/mp4", "Content-Length": str(tam)}, timeout=900)
-    if not s.ok:
-        raise RuntimeError(f"YouTube dijo {s.status_code}: {s.text[:300]}")
-    return f"https://youtube.com/shorts/{s.json()['id']}"
+    vid = _enviar(r.headers["Location"], ruta_video, tam)["id"]
+    return f"https://www.youtube.com/watch?v={vid}" if horizontal else f"https://youtube.com/shorts/{vid}"

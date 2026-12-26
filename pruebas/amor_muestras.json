@@ -1,0 +1,435 @@
+{
+ "mujer_y_hombre": {
+  "forma": "una_voz",
+  "titulo": "Todavía saco dos tazas",
+  "descripcion": "Hay costumbres que no se enteran de que se acabó. #desamor #reflexion #shorts",
+  "objeto": "taza",
+  "lineas": [
+   {
+    "quien": "yo",
+    "texto": "Hoy volví a sacar dos tazas.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Él se fue en marzo.",
+    "lugar": "mesa",
+    "toma": "silla_vacia",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Ya es agosto.",
+    "lugar": "mesa",
+    "toma": "silla_vacia",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Mi mano todavía no se entera.",
+    "lugar": "mesa",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Él lo tomaba sin azúcar.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Yo le ponía media, a escondidas.",
+    "lugar": "mesa",
+    "toma": "general",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Siempre decía que me quedaba buenísimo.",
+    "lugar": "mesa",
+    "toma": "silla_vacia",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Nunca le dije por qué.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "No nos gritamos.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Nadie engañó a nadie.",
+    "lugar": "puerta",
+    "toma": "maleta",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Un día dejamos de contarnos las cosas.",
+    "lugar": "cama",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Primero las chiquitas.",
+    "lugar": "cama",
+    "toma": "su_lado",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Luego todas.",
+    "lugar": "cama",
+    "toma": "reloj",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "La última noche me preguntó si quería café.",
+    "lugar": "mesa",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Le dije que no tenía sueño que quitarme.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Él sí se sirvió.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Le dio un trago y se quedó callado.",
+    "lugar": "mesa",
+    "toma": "silla_vacia",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Le puso azúcar.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Siempre supo.",
+    "lugar": "mesa",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Y la taza sigue ahí.",
+    "lugar": "mesa",
+    "toma": "tazas",
+    "momento": "ahora"
+   }
+  ],
+  "reflexion": "A veces el amor no se acaba. Se acaban las ganas de decirlo. Y uno se entera cuando ya está lavando una sola taza."
+ },
+ "dos_hombres": {
+  "forma": "dos_lados",
+  "titulo": "Dejó las llaves en el piso",
+  "descripcion": "Los dos esperaban lo mismo y ninguno lo dijo. #desamor #reflexion #shorts",
+  "objeto": "llaves",
+  "lineas": [
+   {
+    "quien": "yo",
+    "texto": "Dejó sus llaves tiradas en la entrada.",
+    "lugar": "puerta",
+    "toma": "llaves",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Él nunca tiraba nada.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Pensé que ya le daba igual.",
+    "lugar": "puerta",
+    "toma": "maleta",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Se me cayeron las llaves.",
+    "lugar": "puerta",
+    "toma": "llaves",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Me temblaba la mano.",
+    "lugar": "puerta",
+    "toma": "llaves",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "No volteé para que no me viera.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Yo estaba en la cocina.",
+    "lugar": "mesa",
+    "toma": "silla_vacia",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Oí la puerta y no salí.",
+    "lugar": "mesa",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Los domingos él ponía ese disco.",
+    "lugar": "sala",
+    "toma": "tocadiscos",
+    "momento": "antes"
+   },
+   {
+    "quien": "ex",
+    "texto": "Bailaba horrible.",
+    "lugar": "sala",
+    "toma": "general",
+    "momento": "antes"
+   },
+   {
+    "quien": "ex",
+    "texto": "Yo me hacía el dormido para verlo.",
+    "lugar": "sala",
+    "toma": "sillon",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Sabía que estaba despierto.",
+    "lugar": "sala",
+    "toma": "sillon",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Por eso bailaba.",
+    "lugar": "sala",
+    "toma": "tocadiscos",
+    "momento": "antes"
+   },
+   {
+    "quien": "ex",
+    "texto": "Me esperé diez minutos en la escalera.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Por si abría.",
+    "lugar": "puerta",
+    "toma": "maleta",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Me quedé diez minutos pegado a la puerta.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Por si tocaba.",
+    "lugar": "puerta",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Nadie tocó.",
+    "lugar": "sala",
+    "toma": "sillon",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Hoy por fin levanté las llaves.",
+    "lugar": "puerta",
+    "toma": "llaves",
+    "momento": "ahora"
+   }
+  ],
+  "reflexion": "Los dos estaban esperando lo mismo. Ninguno lo dijo. Hay historias que se acaban por diez minutos."
+ },
+ "dos_mujeres": {
+  "forma": "ultima_linea",
+  "titulo": "Me dejó su mitad del clóset",
+  "descripcion": "Ella se llevó todo menos una cosa. #desamor #reflexion #shorts",
+  "objeto": "camisa",
+  "lineas": [
+   {
+    "quien": "yo",
+    "texto": "Ella se llevó todo menos una camisa.",
+    "lugar": "closet",
+    "toma": "ganchos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "La café.",
+    "lugar": "closet",
+    "toma": "ganchos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "La que más le peleé.",
+    "lugar": "closet",
+    "toma": "lejos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Cuando vivíamos juntas no había mío ni tuyo.",
+    "lugar": "closet",
+    "toma": "general",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Yo salía con su ropa.",
+    "lugar": "closet",
+    "toma": "ganchos",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Ella se quejaba y me abrochaba el último botón.",
+    "lugar": "bano",
+    "toma": "espejo",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "Ahora mi ropa cabe completa.",
+    "lugar": "closet",
+    "toma": "lejos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Y sobra tubo.",
+    "lugar": "closet",
+    "toma": "ganchos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Hay dos cepillos en mis fotos.",
+    "lugar": "bano",
+    "toma": "cepillos",
+    "momento": "antes"
+   },
+   {
+    "quien": "yo",
+    "texto": "En el baño hay uno.",
+    "lugar": "bano",
+    "toma": "cepillos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Pensé que la había olvidado.",
+    "lugar": "cama",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Le escribí para devolvérsela.",
+    "lugar": "cama",
+    "toma": "reloj",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Me contestó a las cuatro.",
+    "lugar": "cama",
+    "toma": "reloj",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Tampoco dormía.",
+    "lugar": "cama",
+    "toma": "su_lado",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Puso: no la olvidé.",
+    "lugar": "cama",
+    "toma": "reloj",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Nada más eso.",
+    "lugar": "cama",
+    "toma": "su_lado",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Metí la mano en la bolsa de la camisa.",
+    "lugar": "closet",
+    "toma": "general",
+    "momento": "ahora"
+   },
+   {
+    "quien": "yo",
+    "texto": "Había un botón.",
+    "lugar": "closet",
+    "toma": "ganchos",
+    "momento": "ahora"
+   },
+   {
+    "quien": "ex",
+    "texto": "Ven, tonta, traes mal abrochada la camisa.",
+    "lugar": "closet",
+    "toma": "general",
+    "momento": "ahora"
+   }
+  ],
+  "reflexion": "Hay personas que se van y te dejan abrigada. No es que no te quisieran. Es que ya no sabían quedarse."
+ }
+}

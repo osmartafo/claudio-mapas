@@ -139,13 +139,14 @@ class Comandos(BaseBot):
         self.assertEqual(prod.await_args.args[2], "Alaska")
         self.assertEqual(prod.await_args.kwargs["forzar"]["modo"], "mapas")
 
-    @unittest.expectedFailure  # error #22
+    # antes fallaba, error #22
     def test_platica_con_video_como_texto_no_truena(self):
         u, ctx = actualizacion(111, "hazme el de Alaska"), contexto()
         with mock.patch.object(charla, "responder", return_value=("Va", "Alaska", [])), \
-                mock.patch.object(bot, "producir", new=mock.AsyncMock()) as prod, self.assertLogs(level="ERROR") as logs:
+                mock.patch.object(bot, "producir", new=mock.AsyncMock()) as prod:
             correr(y_esperar(bot.texto_libre(u, ctx)))
         prod.assert_awaited_once()
+        self.assertEqual(prod.await_args.args[2], "Alaska")
 
 
 class Produccion(BaseBot):
@@ -183,11 +184,11 @@ class Produccion(BaseBot):
 
     def test_tipo_apagado_no_se_produce(self):
         u, ctx = actualizacion(111), contexto()
-        with mock.patch.object(bot, "hacer_video") as hv:
+        with mock.patch.object(bot.generos, "APAGADOS", {"amor"}), mock.patch.object(bot, "hacer_video") as hv:
             correr(bot.producir(u, ctx, "Corto de amor: la playlist"))
         hv.assert_not_called()
 
-    @unittest.expectedFailure  # error #15
+    # antes fallaba, error #15
     def test_salud_deja_de_decir_produciendo_al_terminar(self):
         u, ctx = actualizacion(111), contexto()
         with mock.patch.object(bot, "hacer_video", side_effect=self.hacer):
@@ -234,12 +235,10 @@ class Produccion(BaseBot):
             correr(bot.texto_libre(actualizacion(111, "http://localhost/?code=abc"), ctx))
         con.assert_called_once()
 
-    @unittest.expectedFailure  # error #16
+    # antes fallaba, error #16
     def test_boton_de_idea_viejo_no_produce_otra_idea_tras_reiniciar(self):
-        bot.contador["idea"] = 0               # como recién arrancado el bot
         viejo = bot.botones_ideas(["Tema A"]).inline_keyboard[0][0].callback_data
         bot.ideas_guardadas.clear()            # así queda la memoria después de un reinicio
-        bot.contador["idea"] = 0
         bot.botones_ideas(["Tema B"])
         u = actualizacion(111, datos=viejo)
         with mock.patch.object(bot, "producir", new=mock.AsyncMock()) as prod:
@@ -293,7 +292,7 @@ class Publicar(BaseBot):
         bot.hechos[7] = (self.video, "Título\n\nDesc", "Alaska", False)
         with mock.patch.object(bot.youtube, "subir", return_value="https://youtube.com/shorts/x"):
             correr(bot.botones(actualizacion(111, datos="yt:7"), contexto()))
-        self.assertEqual(ajustes.visto_hoy("yt", bot.time.strftime("%Y-%m-%d")), 1)
+        self.assertEqual(ajustes.visto_hoy("yt", bot.dia_youtube()), 1)
 
 
 class DobleToque(BaseBot):

@@ -14,6 +14,20 @@ GRAPH = f"https://graph.facebook.com/{V}"
 
 
 _cache = {}
+VIGENCIA_TOKEN = 3600  # segundos que se reusa el token de página ya canjeado
+
+
+class ErrorMeta(RuntimeError):
+    """Rechazo de Meta con su código, para saber si vale la pena repetir."""
+
+    def __init__(self, texto, codigo=None, http=None):
+        super().__init__(texto)
+        self.codigo, self.http = codigo, http
+
+    @property
+    def definitivo(self):
+        """Token vencido o sin permisos: repetir no lo arregla."""
+        return self.codigo in (10, 102, 190) or (isinstance(self.codigo, int) and 200 <= self.codigo <= 299)
 
 
 def _h(token):
@@ -28,16 +42,17 @@ def _aviso(*partes):
 
 def _token():
     """Token de página. Si en Railway pegaron un token de usuario, aquí se cambia solo por el de la página."""
-    if "pagina" in _cache:
-        return _cache["pagina"]
+    tok, vence = _cache.get("pagina", ("", 0))
+    if tok and time.time() < vence:
+        return tok
     tok = _token_crudo()
     try:
         r = requests.get(f"{GRAPH}/{os.environ['FACEBOOK_PAGE_ID']}", params={"fields": "access_token"}, headers=_h(tok), timeout=30)
         if r.ok and r.json().get("access_token"):
             tok = r.json()["access_token"]
-    except Exception:
-        pass
-    _cache["pagina"] = tok
+            _cache["pagina"] = (tok, time.time() + VIGENCIA_TOKEN)  # solo se guarda el canje bueno
+    except Exception as err:
+        _aviso("No pude canjear el token de Meta, uso el original esta vez:", err)
     return tok
 
 
@@ -57,16 +72,49 @@ def configurado():
 
 def _revisa(r):
     if not r.ok:
+        codigo = None
         try:
             err = r.json().get("error", {})
             msg = err.get("error_user_msg") or err.get("message") or r.text
+            codigo = err.get("code")
         except Exception:
             msg = r.text
-        raise RuntimeError(f"Meta dijo {r.status_code}: {str(msg)[:300]}")
+        if codigo in (102, 190):
+            _cache.pop("pagina", None)  # ese token ya no sirve: el siguiente intento canjea uno nuevo
+        raise ErrorMeta(f"Meta dijo {r.status_code}: {str(msg)[:300]}", codigo, r.status_code)
     return r.json()
 
 
 # ---------------- Facebook ----------------
+def _reel_ya_salio(video_id, token):
+    """¿Facebook ya publicó (o está publicando) este reel?"""
+    try:
+        r = requests.get(f"{GRAPH}/{video_id}", params={"fields": "status"}, headers=_h(token), timeout=30)
+        fase = ((r.json().get("status") or {}).get("publishing_phase") or {}) if r.ok else {}
+        return fase.get("status") in ("complete", "in_progress") or fase.get("publish_status") == "published"
+    except Exception:
+        return False
+
+
+def _cerrar_reel(pagina, token, video_id, descripcion):
+    """Paso final. Si se corta la red o Meta falla (5xx), el reel pudo salir de todos modos: primero se pregunta, y si no
+    salió se repite este paso con el mismo video, que no crea un segundo reel."""
+    for n in range(3):
+        try:
+            return _revisa(requests.post(f"{GRAPH}/{pagina}/video_reels", data={
+                "upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
+                "description": descripcion[:2000], "access_token": token}, timeout=120))
+        except (requests.RequestException, ErrorMeta) as err:
+            if isinstance(err, ErrorMeta) and (err.http or 0) < 500:
+                raise
+            _aviso("Facebook no confirmó el reel, reviso si salió:", err)
+            time.sleep(15 * (n + 1))
+            if _reel_ya_salio(video_id, token):
+                return None
+            if n == 2:
+                raise
+
+
 def publicar_reel(ruta_video, descripcion):
     pagina, token = os.environ["FACEBOOK_PAGE_ID"], _token()
     d = _revisa(requests.post(f"{GRAPH}/{pagina}/video_reels", data={"upload_phase": "start", "access_token": token}, timeout=60))
@@ -76,9 +124,7 @@ def publicar_reel(ruta_video, descripcion):
         _revisa(requests.post(f"https://rupload.facebook.com/video-upload/{V}/{video_id}",
                               headers={"Authorization": f"OAuth {token}", "offset": "0", "file_size": str(tam)},
                               data=f, timeout=600))
-    _revisa(requests.post(f"{GRAPH}/{pagina}/video_reels", data={
-        "upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
-        "description": descripcion[:2000], "access_token": token}, timeout=120))
+    _cerrar_reel(pagina, token, video_id, descripcion)
     _subidos[os.path.abspath(ruta_video)] = video_id
     return f"https://www.facebook.com/reel/{video_id}"
 
@@ -95,7 +141,7 @@ def _url_en_facebook(ruta_video):
             d = _revisa(requests.post(f"https://graph-video.facebook.com/{V}/{pagina}/videos",
                                       data={"published": "false", "no_story": "true", "access_token": token},
                                       files={"source": ("video.mp4", f, "video/mp4")}, timeout=900))
-        vid = d["id"]
+        vid = _subidos[os.path.abspath(ruta_video)] = d["id"]  # si Instagram pide otro intento, no se sube de nuevo
     for _ in range(60):
         r = requests.get(f"{GRAPH}/{vid}", params={"fields": "source"}, headers=_h(token), timeout=30)
         if r.ok and r.json().get("source"):
@@ -252,6 +298,8 @@ def publicar_instagram(ruta_video, descripcion):
             try:
                 return _publicar_instagram(ig, token, copia, descripcion, usar_facebook=(n == len(intentos) - 1))
             except Exception as err:
+                if getattr(err, "definitivo", False):
+                    raise
                 ultimo = err
                 _aviso(f"Instagram receta {receta} intento {intento + 1} falló:", err)
                 if "procesar" not in str(err):  # error de red o de Meta, vale la pena repetir igual
@@ -274,6 +322,8 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
             d = _revisa(requests.post(f"{GRAPH}/{ig}/media", data=dict(base, video_url=url_propia), timeout=60))
             return _esperar_y_publicar(ig, d["id"], token, descripcion)
         except Exception as err:
+            if getattr(err, "definitivo", False):
+                raise
             _aviso("Instagram desde la dirección del bot falló:", err)
     # camino 1: subida directa del archivo
     try:
@@ -286,7 +336,7 @@ def _publicar_instagram(ig, token, ruta_video, descripcion, usar_facebook=True):
         return _esperar_y_publicar(ig, contenedor, token, descripcion)
     except Exception as err:
         _aviso("Instagram directo falló:", err)
-        if not usar_facebook:
+        if not usar_facebook or getattr(err, "definitivo", False):
             raise
     # camino 2: Instagram toma el video desde la copia alojada en Facebook
     url = _url_en_facebook(ruta_video)

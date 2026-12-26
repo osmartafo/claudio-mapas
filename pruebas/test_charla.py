@@ -8,6 +8,17 @@ import anthropic
 from story import charla
 
 
+
+def rechazo(texto):
+    """Error 400 de la API, igual con el paquete real de anthropic que con el falso de pruebas/stubs."""
+    try:
+        import httpx
+        r = httpx.Response(400, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+        return anthropic.BadRequestError(texto, response=r, body=None)
+    except (ImportError, TypeError):
+        return anthropic.BadRequestError(texto)
+
+
 class Responder(Base):
     def setUp(self):
         super().setUp()
@@ -35,11 +46,11 @@ class Responder(Base):
         self.assertTrue(r)
 
     def test_si_la_api_rechaza_esfuerzo_repite_sin_el(self):
-        c = self._con([anthropic.BadRequestError("effort"), '{"respuesta": "ok"}'])
+        c = self._con([rechazo("effort"), '{"respuesta": "ok"}'])
         self.assertEqual(charla.responder(1, "x")[0], "ok")
         self.assertNotIn("extra_body", c.llamadas[1])
 
-    @unittest.expectedFailure  # error #22
+    # antes fallaba, error #22
     def test_historial_largo_empieza_con_mensaje_del_usuario(self):
         c = self._con(['{"respuesta": "ok"}'] * 12)
         for i in range(10):

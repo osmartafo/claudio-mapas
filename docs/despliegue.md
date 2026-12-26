@@ -18,6 +18,8 @@ Nada de esto se ha subido a GitHub ni a Railway. La rama vive lista para cuando 
 
 - Que TELEGRAM_USUARIOS tenga el número de Osmar, o nadie podrá usar el bot.
 - Que exista un volumen montado en /data.
+- Si existe STORY_APAGADOS o FRONTERAS_APAGADOS con "amor", quitarle "amor": si no, los cortos de amor siguen apagados.
+- STORY_MONITOR_CLAVE con una clave larga si algo lee /errores desde fuera (la revisión de cada 48 horas). Va en la dirección como ?clave=... o en la cabecera X-Clave.
 - Si existe FRONTERAS_SALIDA o STORY_SALIDA apuntando a /app/videos, quitarla para que los videos vivan en /data/videos.
 - Opcional STORY_CALIDAD=normal si se pasa a una máquina con más núcleos.
 
@@ -27,4 +29,4 @@ Volver a desplegar el commit fed1f80 de main. Los archivos de /data no cambian d
 
 ## Pruebas
 
-python3 -m pytest pruebas -q corre 193 pruebas sin red. 176 pasan y 17 son errores medios conocidos marcados con su número en docs/auditoria.md.
+python3 -m pytest pruebas -q corre 236 pruebas sin red. Pasan 235 y una se omite. Los errores medios 15 a 27 de docs/auditoria.md están corregidos.

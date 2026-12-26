@@ -13,7 +13,7 @@ Telegram ──► bot.py ──► charla.py (Claude Haiku: platicar, ideas)   
    ▲            │  └──► charla.transcribir (notas de voz)                     ──► ElevenLabs STT
    │            ▼
    │        fabrica.hacer_video ─► estilos.elegir
-   │            ├─ guion:  guionista.py (mapas, curiosidades) / guion_ficcion.py (terror, amor) ──► Anthropic (+búsqueda web)
+   │            ├─ guion:  guionista.py (mapas, curiosidades) / guion_ficcion.py (terror) / amor.py (amor) ──► Anthropic (+búsqueda web)
    │            ├─ voz:    voz.generar / voz.generar_dialogo                  ──► ElevenLabs TTS
    │            ├─ música: musica.componer (numpy + scipy)   efectos: sfx.componer
    │            ├─ imagen: motor.Short (mapas) / ficcion.Corto (cortos) + looks, identidad, broll, relieve
@@ -90,11 +90,13 @@ horizontal; se guarda en `/data/hechos.json` o `hechos.json` en la raíz, últim
   Servicio: Anthropic (`STORY_MODELO`, por defecto `claude-haiku-5-5`).
 - `guion_ficcion.py`: `escribir_ficcion` (corto en 3 pasos, el primero con 2 intentos), `_normalizar_lineas`
   (acepta varias formas de diálogo), `_plantilla`. Prompts `PASO_FICCION`, `PASO_AUDITORIA`, `PASO_DIRECCION`,
-  `LEYES`, `ESTRUCTURA_TERROR/AMOR`, `DOPAMINA_FICCION`. Usa `guionista._llamar`.
+  `LEYES`, `ESTRUCTURA_TERROR`, `DOPAMINA_FICCION`. Usa `guionista._llamar`.
 - `charla.py`: `responder(chat_id, texto)` (Claude Haiku, `STORY_MODELO_CHARLA`, historial de 16 mensajes por chat,
   regresa respuesta, pedido de video e ideas), `transcribir` (ElevenLabs speech-to-text `scribe_v1`).
-- `banco_temas.py`: listas `CURIOSIDADES` (60), `MAPAS` (20), `TERROR` (12), `AMOR` (16) de reserva.
-- `generos.py`: `APAGADOS` (`STORY_APAGADOS`, por defecto `amor`), `apagado`, `aviso`.
+- `banco_temas.py`: listas `CURIOSIDADES` (60), `MAPAS` (20), `TERROR` (12), `AMOR` (20) de reserva.
+- `amor.py`: cortos de amor. `LUGARES` (sets y tomas), `elegir` (turna parejas y formas), `revisar` (reglas en código), `escribir`, `armar`.
+  Modelos fijos en `assets/amor/modelos.json`, los baja `catalogo.obtener_fijo`.
+- `generos.py`: `APAGADOS` (`STORY_APAGADOS`, por defecto ninguno), `apagado`, `aviso`.
 - `estilos.py`: `CEREBROS` (narradores), `VOCES` (+`STORY_VOCES`), `PALETAS`, `GRAFICOS`, `elegir` (no repite lo
   reciente; historial en `estilos_usados.json`), `describir`, `instrucciones_guion`, `_look`.
 
@@ -168,7 +170,7 @@ Archivos que se escriben y dónde quedan:
    `estado["ahora"]` y `monitor.estado_bot["ahora"]`, manda la tarjeta de progreso y corre `hacer_video` en un hilo.
 4. **Guion** (`hacer_video`). `_previa` busca un intento del mismo slug de menos de 48 h (si `nuevo=False`, que es
    el valor por defecto) y reusa `spec.json`. Si no hay, `estilos.elegir` y según el modo:
-   terror/amor → `guion_ficcion.escribir_ficcion` (3 a 8 llamadas); curiosidades → `guionista.escribir_curiosidad`
+   terror → `guion_ficcion.escribir_ficcion` (3 a 8 llamadas); amor → `amor.escribir` (1 o 2 llamadas); curiosidades → `guionista.escribir_curiosidad`
    (3 a 6 llamadas, la primera con búsqueda web); mapas → `guionista.escribir` (1 a 2 llamadas con búsqueda) y si
    falla, `escribir_curiosidad`. Se guarda `spec.json`.
 5. **Modelos 3D.** En segundo plano, `catalogo.precargar` baja los modelos que pide el guion.

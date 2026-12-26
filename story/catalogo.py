@@ -7,7 +7,7 @@ modelo real de esa categoría: el de más "me gusta", con licencia que permite u
 La primera vez que arranca el bot arma un índice (unos minutos, en segundo plano) con las 1,156 categorías
 de objetos cotidianos de Objaverse-LVIS: animales, comida, herramientas, vehículos, muebles, instrumentos...
 """
-import gzip, io, json, os, threading, time
+import gzip, io, json, os, re, threading, time
 
 import requests
 
@@ -120,6 +120,11 @@ def precargar(spec):
             obtener(c)
         except Exception as err:
             print("precarga", c, err)
+    fijos = sorted({o["fijo"] for o in objs if isinstance(o, dict) and o.get("fijo")})
+    if fijos:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(4) as ex:
+            list(ex.map(obtener_fijo, fijos))
 
 
 # categorías que sirven para casi cualquier historia (escenario, utilería): siempre van en la lista
@@ -147,31 +152,80 @@ def categorias_para(objetos, guion=""):
 MAX_BYTES_RAPIDO = int(os.environ.get("STORY_MODELO_MAX_MB", "15")) * 1_000_000
 
 
+# personajes y marcas con dueño, y cosas que no van en el canal: el más popular de "guitar" era Stitch, y el de "blanket", un cadáver
+_AJENOS = re.compile(
+    r"\b(?:disney|pixar|marvel|dc comics|stitch|mickey|minnie|shrek|minion|mario|luigi|yoshi|bowser|zelda|kirby|sonic|tails|pokemon|pikachu|charizard|"
+    r"eevee|naruto|goku|dragon ?ball|one piece|luffy|anime|fortnite|peely|roblox|minecraft|among us|fnaf|freddy|five nights|undertale|sans|cuphead|"
+    r"spongebob|patrick star|simpsons?|homer|bart|family guy|rick and morty|futurama|south park|adventure time|gravity falls|scooby|garfield|snoopy|"
+    r"tom and jerry|looney|bugs bunny|gromit|bitzer|shaun|paw patrol|peppa|bluey|star wars|jedi|sith|yoda|darth|mandalorian|grogu|r2 ?d2|stormtrooper|"
+    r"batman|joker|superman|spider ?man|iron ?man|avengers|hulk|thanos|deadpool|harry potter|hogwarts|hobbit|lord of the rings|game of thrones|"
+    r"transformers|ghibli|totoro|pochita|chainsaw man|evangelion|miku|vocaloid|genshin|valorant|overwatch|league of legends|dota|skyrim|fallout|"
+    r"half ?life|portal|tf2|team fortress|halo|god of war|resident evil|silent hill|bendy|poppy|huggy|hello kitty|sanrio|lego|barbie|doge|meme|"
+    r"left shark|floppa|layton|starbucks|coca ?cola|pepsi|mcdonalds?|lean|corpse|cadaver|gore|dead body|nude|naked|sexy|hentai|weed|cannabis|bong|swastika|nazi)\b")
+_SIMPLES = re.compile(r"\b(?:low ?poly|lowpoly|cartoon|toon|stylized|stylised|voxel|blocky|chibi|pixel|cute|kawaii|toy|wip|test|simple|draft|untitled)\b")
+_REALES = re.compile(r"\b(?:scan|scanned|3d scan|photogrammetry|realistic|pbr|antique|old|vintage|real|high poly|museum|4k)\b")
+
+
+def _llano(texto):
+    import unicodedata
+    s = "".join(c for c in unicodedata.normalize("NFD", str(texto or "").lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _conviene(categoria, m):
+    """Qué tan buen candidato es: que sea el objeto que se pidió, real y no de juguete; la popularidad solo desempata."""
+    import math
+    nombre = _llano(m.get("nombre"))
+    palabras = [w for w in _llano(categoria).split() if len(w) > 2]
+    p = min(3.0, math.log10(1 + max(0, m.get("p") or 0)))
+    p += 4 if palabras and palabras[0] in nombre else 2 if any(w in nombre for w in palabras) else 0
+    p -= 3 if _SIMPLES.search(nombre) else 0
+    p += 2 if _REALES.search(nombre) else 0
+    tam = m.get("tam") or 0
+    p -= 2 if tam < 300_000 else 0  # casi siempre son figuras simples
+    p -= 4 if tam > MAX_BYTES_RAPIDO else 0  # los pesados solo si no hay otro
+    return p
+
+
 def obtener(categoria, evitar=()):
     """Devuelve (ruta_local_glb, credito) del mejor modelo de la categoría, o None."""
     ind = indice() or {}
     if not _permitida(str(categoria).lower()):
         return None
     opciones = ind.get(categoria) or ind.get(categoria.lower().replace(" ", "_")) or []
-    # primero los modelos ligeros (cargan y se dibujan más rápido); los pesados solo si no hay otro
-    opciones = sorted(opciones, key=lambda m: m.get("tam", 0) > MAX_BYTES_RAPIDO)
+    opciones = sorted((m for m in opciones if not _AJENOS.search(_llano(m.get("nombre")))), key=lambda m: -_conviene(categoria, m))
     for m in opciones:
         if m["uid"] in evitar:
             continue
-        destino = os.path.join(MODELOS, m["uid"] + ".glb")
-        if not os.path.exists(destino):
-            try:
-                os.makedirs(MODELOS, exist_ok=True)
-                r = requests.get(f"{HF}/{m['ruta']}", timeout=180)
-                r.raise_for_status()
-                if not r.content[:4] == b"glTF":
-                    continue
-                with open(destino + ".tmp", "wb") as f:
-                    f.write(r.content)
-                os.replace(destino + ".tmp", destino)
-            except Exception as err:
-                print("Modelo no bajó:", m["uid"], err)
-                continue
-        credito = f"Modelo 3D \"{m['nombre']}\" de {m['autor'] or 'autor anónimo'} ({NOMBRE_LICENCIA.get(m['licencia'], m['licencia'])}) {m['url']}".strip()
-        return destino, credito, m["uid"]
+        r = _bajar(m)
+        if r:
+            return r
     return None
+
+
+def _bajar(m):
+    """(ruta_local_glb, credito, uid) de un modelo del catálogo; lo baja la primera vez. None si no se pudo."""
+    destino = os.path.join(MODELOS, m["uid"] + ".glb")
+    if not os.path.exists(destino):
+        try:
+            os.makedirs(MODELOS, exist_ok=True)
+            r = requests.get(f"{HF}/{m['ruta']}", timeout=180)
+            r.raise_for_status()
+            if not r.content[:4] == b"glTF":
+                return None
+            tmp = f"{destino}.{threading.get_ident()}.tmp"
+            with open(tmp, "wb") as f:
+                f.write(r.content)
+            os.replace(tmp, destino)
+        except Exception as err:
+            print("Modelo no bajó:", m["uid"], err)
+            return None
+    credito = f"Modelo 3D \"{m['nombre']}\" de {m['autor'] or 'autor anónimo'} ({NOMBRE_LICENCIA.get(m['licencia'], m['licencia'])}) {m['url']}".strip()
+    return destino, credito, m["uid"]
+
+
+def obtener_fijo(nombre):
+    """Un modelo elegido a mano para los cortos de amor (assets/amor/modelos.json). No necesita el índice."""
+    from . import amor
+    m = amor.modelos().get(nombre)
+    return (_bajar(m) or _bajar(m)) if m else None  # segundo intento: sin la cama no hay recámara

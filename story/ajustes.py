@@ -4,7 +4,9 @@
   piloto     modo piloto automático: cuántos videos al día, a qué horas y dónde se publican
   temas      temas ya producidos, para que el piloto no repita
 """
-import json, os, threading
+import json, logging, os, threading, time
+
+from . import datos
 
 CARPETA = "/data" if os.path.isdir("/data") else os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "datos_locales")
 ARCHIVO = os.path.join(CARPETA, "ajustes.json")
@@ -14,25 +16,68 @@ PILOTO_BASE = {
     "activo": False,
     "chat": None,                 # a dónde manda los reportes
     "por_dia": 1,                 # videos al día
-    "horas": [11, 19, 15],        # horas de México en que publica, se usan las primeras por_dia
     "destinos": {"fb": True, "ig": True, "yt": True, "tt": True},
+    "visto_bueno": False,         # True: no publica solo, manda cada video para que lo apruebes con un botón
+    "en_curso": None,             # {"tema", "desde"} mientras produce: si el bot se reinicia a la mitad, avisa
     "yt_publico": False,          # YouTube deja en privado lo que sube una app no auditada; esto pide público
-    "ultimo": {},                 # "2026-11-07 11" -> tema, para no publicar dos veces en la misma hora
+    "ultimo": {},                 # "2026-11-07 11:00" -> "hecho", para no publicar dos veces en el mismo turno
 }
+
+
+def _rescatar(ruta):
+    """Lo que se pueda leer de un ajustes.json dañado: el primer objeto JSON completo del archivo."""
+    try:
+        with open(ruta, encoding="utf-8", errors="replace") as f:
+            d, _ = json.JSONDecoder().raw_decode(f.read().lstrip())
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
 
 
 def _leer():
     try:
-        return json.load(open(ARCHIVO))
-    except Exception:
+        with open(ARCHIVO, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            return d
+    except FileNotFoundError:
         return {}
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass
+    # El archivo existe pero no se entiende. Antes se seguía con {} y el siguiente guardado borraba temas, piloto y estilos.
+    # Se guarda el dañado aparte y se sigue con lo rescatable, o con el respaldo del último guardado bueno.
+    d = _rescatar(ARCHIVO)
+    if d is None:
+        d = _rescatar(ARCHIVO + ".respaldo")
+    aparte = f"{ARCHIVO}.danado-{time.strftime('%Y%m%d-%H%M%S')}"
+    try:
+        os.replace(ARCHIVO, aparte)
+        if d is not None:
+            datos.guardar_json(ARCHIVO, d, indent=1)
+    except OSError:
+        pass
+    logging.error("ajustes.json estaba dañado; quedó en %s y %s", os.path.basename(aparte),
+                  "recuperé los ajustes" if d is not None else "no se pudo recuperar nada")
+    return d or {}
 
 
 def _escribir(d):
-    os.makedirs(CARPETA, exist_ok=True)
-    tmp = ARCHIVO + ".tmp"
-    json.dump(d, open(tmp, "w"), ensure_ascii=False, indent=1)
-    os.replace(tmp, ARCHIVO)
+    datos.guardar_json(ARCHIVO, d, indent=1)
+    try:
+        datos.guardar_json(ARCHIVO + ".respaldo", d, indent=1)
+    except OSError:
+        pass
+
+
+def anotar_version(version):
+    """Guarda la versión que ya se avisó. True si es nueva."""
+    with _candado:
+        d = _leer()
+        if d.get("version_avisada") == version:
+            return False
+        d["version_avisada"] = version
+        _escribir(d)
+        return True
 
 
 def estilo(chat):

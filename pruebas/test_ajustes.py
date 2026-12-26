@@ -85,7 +85,7 @@ class Temas(Base):
 
 
 class ArchivoDanado(Base):
-    @unittest.expectedFailure  # error #23 de docs/auditoria.md
+    # antes fallaba, error #23 de docs/auditoria.md
     def test_un_archivo_danado_no_borra_todos_los_ajustes(self):
         ajustes.fijar_piloto(activo=True, chat=111)
         for i in range(5):

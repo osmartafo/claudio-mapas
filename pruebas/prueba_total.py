@@ -37,8 +37,10 @@ def voz_falsa(texto, ruta_mp3, ruta_palabras, **_):
 
 def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busquedas=None):
     s = sistema[:400]
+    if s.startswith("AMOR STORY"):
+        return json.loads(json.dumps(cargar("amor_muestras.json")[os.environ.get("PRUEBA_PAREJA", "mujer_y_hombre")]))
     if "cortometrajes" in s or "script doctor con el método de Zepfilms. Recibes un cortometraje" in s or "director de animación 3D de cortometrajes" in s:
-        corto = cargar("corto_terror.json") if "TERROR" in sistema[:600] else cargar("corto_amor.json")
+        corto = cargar("corto_terror.json")
         if "director de animación" in s:
             return {"sets": corto["sets"], "escenas": corto["escenas"]}
         if "script doctor" in s:
@@ -49,7 +51,7 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
         return {"pregunta": "¿Por qué no se desafina?", "mecanismo": "el engrane solo avanza si lo empujas",
                 "hechos": [{"id": f"h{i}", "dato": f"dato de prueba {i}", "fuente": f"https://ejemplo.org/{i}", "cita": "prueba"}
                            for i in range(1, 5)]}
-    spec = json.load(open(os.path.join(RAIZ, "ejemplos", "guitarra", "spec_cat.json")))
+    spec = cargar("curiosidad_muestra.json")
     if "director de animación 3D" in s:
         return {"escenas": spec["escenas"]}
     if "script doctor" in s:
@@ -94,6 +96,17 @@ def revisar_video(ruta, minimo=5.0):
     assert dur >= minimo, f"el video dura solo {dur:.1f} s"
     assert {"video", "audio"} <= tipos, f"le falta audio o video: {tipos}"
     return dur
+
+
+def revisar_imagen(ruta, dur):
+    """Que haya algo que ver: el contraste del centro de la imagen (lejos de títulos y subtítulos) en 6 momentos."""
+    import numpy as np
+    planas = 0
+    for k in range(6):
+        r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{dur * (0.08 + 0.13 * k):.2f}", "-i", ruta, "-frames:v", "1", "-vf",
+                            "crop=iw*0.9:ih*0.35:iw*0.05:ih*0.3,scale=120:80,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True)
+        planas += np.frombuffer(r.stdout, dtype="u1").std() < 6
+    assert planas <= 2, f"{planas} de 6 momentos sin nada que ver en el centro"
 
 
 def revisar_bot():
@@ -178,7 +191,7 @@ def main():
     preparar_simulacion()
     from story import fabrica
     pedidos = {"curiosidades": "Esa tapita de tu guitarra no está de adorno", "mapas": "México perdido",
-               "terror": "Corto de terror: el taquero que cierra a las dos", "amor": "Corto de amor: la playlist"}
+               "terror": "Corto de terror: el taquero que cierra a las dos", "amor": "Corto de amor: todavía compro dos cafés"}
     from story import generos
     solo = sys.argv[1:] or [m for m in pedidos if not generos.apagado(m)] + ["piloto"]
     fallas = []
@@ -204,6 +217,9 @@ def main():
             video, texto = fabrica.hacer_video(pedidos[modo], aviso=lambda *a: None, nuevo=True, forzar={"modo": modo})
             dur = revisar_video(video)
             assert texto.strip(), "sin descripción"
+            if modo in ("curiosidades", "amor"):  # el objeto 3D tiene que verse: su autor sale en los créditos y la imagen no es plana
+                assert "Modelo 3D" in texto, "el video no usó ningún modelo 3D"
+            revisar_imagen(video, dur)
             print(f"✅ {modo}: {dur:.1f} s de video en {time.time() - t0:.0f} s  {video}")
         except Exception:
             fallas.append(modo)

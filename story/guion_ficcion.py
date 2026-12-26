@@ -1,13 +1,15 @@
-"""Guionista de cortometrajes de amor y de terror, con el método de Zepfilms y estructuras propias de STORY.
+"""Guionista de cortometrajes de terror, con el método de Zepfilms y estructuras propias de STORY.
 
 Cada corto pasa por el filtro anti copia (story/anticopia.py): el resultado queda en spec["anticopia"].
+
+Los cortos de amor se escriben en story/amor.py (una sola llamada).
 
 Tres pasos, igual que las curiosidades:
   1. premisa, personajes, escaleta y guion (líneas de narrador y diálogo)
   2. script doctor: audita con el método y reescribe
   3. dirección: sets 3D, tomas, letreros de hora, pantallas de celular y tarjeta final
 """
-import json, os
+import json, os, re, unicodedata
 
 import anthropic
 
@@ -37,42 +39,11 @@ ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, leye
 - Narrador en primera persona, pasado simple, frases de 2 a 7 palabras, ritmo de respiración contenida.
 - Opcional al final una pregunta al público con dos opciones (¿Tú qué harías? Abrir la puerta / Dejarla cerrada)."""
 
-ESTRUCTURA_AMOR = """ESTRUCTURA DE AMOR QUE DUELE DE STORY (de 60 a 80 segundos)
-Esto tiene que DOLER, como las reflexiones de parejas que ya terminaron. El dolor no sale de palabras bonitas,
-sale de detalles chiquitos y de lo que nadie se atreve a decir.
-
-FORMA DE ESCRIBIR (la más importante)
-- Frases simples, chiquitas y fáciles de entender. De 2 a 9 palabras. Una idea por frase.
-- Palabras de todos los días, como habla la gente en México. Nada de poesía: prohibido "alma", "corazón roto",
-  "infinito", "destino", "eternidad", "mariposas", "te amaré por siempre".
-- Detalles concretos y cotidianos que duelen: su lado de la cama, el cepillo de dientes que sigue ahí, la sudadera que
-  todavía huele, el "¿ya llegaste?" que ya nadie manda, el contacto que no borras, la canción que ya no puedes oír,
-  cómo tomaba el café, la foto que no te atreves a archivar.
-- Antes y ahora en dos frases seguidas con la misma forma y un detalle distinto.
-- Nadie dice "te extraño" ni "me duele": se nota en lo que hacen y en lo que no dicen.
-- Silencios: una línea de una o dos palabras ("Ajá." "Ya." "Bueno.") pesa más que un discurso.
-- No uses letras de canciones ni frases famosas: todo es original.
-
-ESTRUCTURAS (elige la que mejor sirva a la idea)
-a) Dos ex se encuentran otra vez (una boda, el súper, la fiesta de un amigo) y platican como si nada, pero todo duele.
-b) Un amigo o amiga acompaña a quien terminó; uno está apagado y el otro lo hace hablar.
-c) La última noche antes de que uno se vaya: hablan de cosas chiquitas para no hablar de lo grande.
-d) Una voz en off (narradora o narrador) le habla a quien ya no está, con recuerdos muy concretos, y al final el otro
-   personaje dice una sola línea.
-- PAREJAS DIVERSAS: hombre y mujer, dos hombres, dos mujeres o amistad. Si la idea no lo dice, alterna. El conflicto es
-  el del amor, nunca el de su orientación; sin estereotipos.
-- Un objeto o recuerdo concreto se planta al inicio y se cosecha en el golpe final.
-- Golpe final: una frase corta que rompe y cosecha el objeto plantado al inicio.
-- Español de México natural. Líneas de 2 a 12 palabras. 110 a 170 palabras en total.
-- Cierre SIEMPRE con una reflexión escrita para la pantalla: 2 o 3 frases cortitas y simples que duelan y se puedan
-  mandar a alguien, escritas para esta historia y no copiadas de ningún lado.
-  En amor el "cierre" SIEMPRE es {"tipo": "reflexion", "texto": "..."}."""
-
 DOPAMINA_FICCION = """ESTRUCTURA DOPAMÍNICA (manda sobre todo lo demás: nadie debe deslizar al siguiente video)
 - Primeros 2 segundos: una frase que abre un bucle que el cerebro necesita cerrar (una regla, una anomalía, una frase
   dicha a medias, un "no digas eso"). Cero contexto antes del gancho.
 - Una MICRO RECOMPENSA cada 5 a 8 segundos (unas 2 o 3 líneas): en terror un detalle que no cuadra, un ruido, una luz
-  que se apaga, un susto; en amor una revelación, un recuerdo concreto, una frase que pega o una risa.
+  que se apaga, un susto.
 - Falsa calma: en terror deja un respiro corto justo antes del golpe más fuerte.
 - Bucles anidados: antes de cerrar un misterio abre el siguiente. La revelación más fuerte va al final.
 - Ritmo que cambia: una línea de dos palabras después de una larga; preguntas; silencios marcados con puntos.
@@ -93,10 +64,9 @@ Escribes un corto de GENERO a partir de la idea que te dan. Si la idea es vaga, 
 {dopamina}
 
 REGLAS DE ESCRITURA
-- Terror 140 a 200 palabras en total; amor 110 a 170 (el corto dura de 60 a 100 segundos).
+- De 140 a 200 palabras en total (el corto dura de 60 a 100 segundos).
 - Cada línea es lo que dice UNA voz. "quien" es "narrador" o el id de un personaje.
 - En terror casi todo es narrador; los otros personajes dicen pocas líneas y cortas.
-- En amor casi siempre son solo los dos personajes; si usas la estructura d) puede haber una voz en off ("narrador").
 - Números con letra. Sin acotaciones dentro del texto, salvo acotaciones de actuación en inglés entre corchetes
   que la voz sabe interpretar, máximo tres en todo el corto: [whispers], [sighs], [laughs softly], [nervous].
 - Nada de violencia gráfica ni sangre explícita: el miedo sale de lo que no cuadra y de lo que no se ve.
@@ -110,7 +80,7 @@ jóvenes usa mujer_joven y mujer_joven_b.
 Responde SOLO con JSON
 {{"titulo": "título corto que intrigue, máx 60 caracteres", "descripcion": "2 frases y 3 hashtags",
  "premisa": "personaje + acción + conflicto en una frase", "logline": "150 a 300 caracteres",
- "lugar": "lugar real de México en mayúsculas o vacío en amor", "hora_inicio": "1:57 a.m. o vacío",
+ "lugar": "lugar real de México en mayúsculas", "hora_inicio": "1:57 a.m. o vacío",
  "personajes": [{{"id": "corto_sin_espacios", "nombre": "", "voz": "una de la lista", "quiere": "", "necesita": "", "aspecto": "edad, ropa, peinado en 6 palabras"}}],
  "narrador_voz": "narrador_suspenso o narradora_drama (solo terror)",
  "escaleta": ["gancho", "contexto", "anomalía", "decisión", "escalada", "revelación", "golpe final"],
@@ -129,8 +99,8 @@ Revisa en este orden y corrige:
 4. Plantar y cosechar: cada detalle raro se paga; ninguno queda suelto ni se explica de más.
 5. Diálogo con subtexto, fiel a cada personaje, español de México natural.
 6. Lo que no se ve no existe: nada de pensamientos explicados.
-7. Golpe final corto y que reencuadre todo (terror) o invitación concreta y reflexión que no repita (amor).
-8. Largo total: terror 140 a 200 palabras, amor 110 a 170. Amor: frases de 2 a 9 palabras, simples, sin poesía, que duelan.
+7. Golpe final corto y que reencuadre todo.
+8. Largo total: de 140 a 200 palabras.
 9. Estructura dopamínica: gancho que abre un bucle en 2 segundos, una micro recompensa cada 2 o 3 líneas, bucles
    anidados, lo más fuerte al final. Marca la línea exacta donde el espectador se iría y arréglala.
 
@@ -199,8 +169,6 @@ correctas, con la cabeza completa y un movimiento suave.
 - hombro:A:B por encima del hombro de A viendo a B (el clásico de diálogo; B es quien habla).
 - pov:ID lo que ve ese personaje (en terror, el narrador viendo lo raro); pov:ID:OTRO mirando a otro personaje.
 - nuca:ID detrás de alguien, viendo hacia donde mira. detalle:ID un objeto clave (el celular, la puerta, el reloj, la taza).
-- En amor: casi siempre primer o hombro de QUIEN HABLA en esa línea; de vez en cuando primer de quien escucha
-  callado (la reacción duele más que la frase); dos o general solo para abrir, para un silencio y para cerrar.
 - En terror: muchos pov y nuca del narrador; detalle en cada cosa que no cuadra; primer del otro personaje cuando habla.
 - Cada línea de diálogo tiene al menos una toma de quien la dice. Cada "plantar" tiene un detalle.
 - Los objetos del set van lejos entre sí (al menos 1 m) y los personajes a 1.2 a 2 m uno del otro.
@@ -222,18 +190,43 @@ REGLAS
 Responde SOLO con JSON {{"sets": {{...}}, "escenas": [...]}}
 """
 
-COLOR_LUZ = {"amor": ["#4D8BFF", "#FF9A4D", "#FF6FAE"], "terror": [None, None, None]}
-
-
 def _plantilla(texto, genero):
-    estructura = ESTRUCTURA_TERROR if genero == "terror" else ESTRUCTURA_AMOR
-    return texto.format(leyes=LEYES, estructura=estructura, dopamina=DOPAMINA_FICCION).replace("GENERO", genero.upper())
+    return texto.format(leyes=LEYES, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION).replace("GENERO", genero.upper())
+
+
+def _id(texto):
+    """Un id sin espacios ni acentos a partir de un nombre."""
+    s = "".join(c for c in unicodedata.normalize("NFD", str(texto).lower()) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+
+
+def _normalizar_personajes(personajes):
+    """Personajes siempre como {"id", "nombre", ...}: acepta texto suelto y genera el id que falte, sin repetirlos."""
+    salida, usados = [], set()
+    for i, p in enumerate(personajes if isinstance(personajes, list) else []):
+        p = {"nombre": p} if isinstance(p, str) else dict(p) if isinstance(p, dict) else None
+        if not p:
+            continue
+        pid = str(p.get("id") or "").strip() or _id(p.get("nombre") or "") or f"personaje_{i + 1}"
+        while pid in usados:
+            pid += "_b"
+        usados.add(pid)
+        salida.append(dict(p, id=pid))
+    return salida
+
+
+def _es_nombre(texto, conocidos):
+    """¿Lo que va antes de los dos puntos es quien habla? "Ana: hola" sí; "Eran las 2:00" no."""
+    t = texto.strip()
+    if t.lower() in conocidos or t.lower().startswith("narra"):
+        return True
+    return 1 <= len(t.split()) <= 3 and not re.search(r"\d", t) and t[:1].isupper() and not re.search(r"[,.;!?¡¿]", t)
 
 
 def _normalizar_lineas(datos):
     """La IA a veces llama distinto a las cosas ("dialogo", "personaje", "linea" o "Nombre: texto").
     Se aceptan todas las formas y se convierten a {"quien", "texto"} con el id de cada personaje."""
-    personajes = datos.get("personajes") or []
+    personajes = _normalizar_personajes(datos.get("personajes"))
     por_nombre = {}
     for p in personajes:
         if isinstance(p, dict) and p.get("id"):
@@ -251,7 +244,7 @@ def _normalizar_lineas(datos):
         if isinstance(x, dict):
             quien = x.get("quien") or x.get("personaje") or x.get("speaker") or x.get("nombre") or x.get("voz")
             texto = x.get("texto") or x.get("linea") or x.get("línea") or x.get("dialogo") or x.get("text")
-        elif isinstance(x, str) and ":" in x:
+        elif isinstance(x, str) and ":" in x and _es_nombre(x.partition(":")[0], por_nombre):
             quien, _, texto = x.partition(":")
         elif isinstance(x, str):
             quien, texto = "narrador", x
@@ -273,6 +266,9 @@ def _normalizar_lineas(datos):
 
 def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None):
     cliente = anthropic.Anthropic(api_key=api_key or os.environ["ANTHROPIC_API_KEY"])
+    if genero == "amor":
+        from . import amor
+        return amor.escribir(tema, cliente, _llamar, aviso)
     base, lineas = {}, []
     for intento in range(2):  # si la primera respuesta llega incompleta, se pide otra vez y más directa
         pedido = f"Idea del corto: {tema}" + ("" if not intento else

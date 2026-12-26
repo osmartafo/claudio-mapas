@@ -1,0 +1,258 @@
+{
+ "cama": {
+  "uid": "6eb4212e70b941a3bd2db196a47828b9",
+  "ruta": "glbs/000-005/6eb4212e70b941a3bd2db196a47828b9.glb",
+  "nombre": "Lowpoly Bed",
+  "licencia": "by",
+  "autor": "Mohamed199",
+  "url": "https://sketchfab.com/3d-models/6eb4212e70b941a3bd2db196a47828b9"
+ },
+ "almohada_b": {
+  "uid": "fb3ff27a30bb4243b8006bc997f4d8a4",
+  "ruta": "glbs/000-081/fb3ff27a30bb4243b8006bc997f4d8a4.glb",
+  "nombre": "Pillow",
+  "licencia": "by",
+  "autor": "Matberg",
+  "url": "https://sketchfab.com/3d-models/fb3ff27a30bb4243b8006bc997f4d8a4"
+ },
+ "lampara": {
+  "uid": "b140f762f97d43f5b48d13997e0d997b",
+  "ruta": "glbs/000-096/b140f762f97d43f5b48d13997e0d997b.glb",
+  "nombre": "Table Lamp",
+  "licencia": "by-sa",
+  "autor": "vextin",
+  "url": "https://sketchfab.com/3d-models/b140f762f97d43f5b48d13997e0d997b"
+ },
+ "lampara_b": {
+  "uid": "2fd7954d31dc47d7a48f9e0cb8faeeba",
+  "ruta": "glbs/000-059/2fd7954d31dc47d7a48f9e0cb8faeeba.glb",
+  "nombre": "Lamp with wooden stand",
+  "licencia": "by",
+  "autor": "heuverf",
+  "url": "https://sketchfab.com/3d-models/2fd7954d31dc47d7a48f9e0cb8faeeba"
+ },
+ "lampara_c": {
+  "uid": "02c4ee90724144fba9cb896602318f2d",
+  "ruta": "glbs/000-000/02c4ee90724144fba9cb896602318f2d.glb",
+  "nombre": "70s retro lamp",
+  "licencia": "by",
+  "autor": "ioanaoprisan",
+  "url": "https://sketchfab.com/3d-models/02c4ee90724144fba9cb896602318f2d"
+ },
+ "silla": {
+  "uid": "d601c2907f114376bf9826272d686e81",
+  "ruta": "glbs/000-023/d601c2907f114376bf9826272d686e81.glb",
+  "nombre": "Country style chair",
+  "licencia": "by",
+  "autor": "gerardusnl0",
+  "url": "https://sketchfab.com/3d-models/d601c2907f114376bf9826272d686e81"
+ },
+ "sillon": {
+  "uid": "ae47fb3d061045569f1089aaabd840ca",
+  "ruta": "glbs/000-092/ae47fb3d061045569f1089aaabd840ca.glb",
+  "nombre": "old_leather_armchair",
+  "licencia": "by",
+  "autor": "radiosoldat.g",
+  "url": "https://sketchfab.com/3d-models/ae47fb3d061045569f1089aaabd840ca"
+ },
+ "mesa": {
+  "uid": "132b635ab00748ab905bbc279497d6d9",
+  "ruta": "glbs/000-125/132b635ab00748ab905bbc279497d6d9.glb",
+  "nombre": "table",
+  "licencia": "by",
+  "autor": "thedrone",
+  "url": "https://sketchfab.com/3d-models/132b635ab00748ab905bbc279497d6d9"
+ },
+ "taza": {
+  "uid": "07aa5f57ff324d4e8785ded90d2e5c52",
+  "ruta": "glbs/000-007/07aa5f57ff324d4e8785ded90d2e5c52.glb",
+  "nombre": "Cup of Coffee",
+  "licencia": "by",
+  "autor": "mangel.jimenez",
+  "url": "https://sketchfab.com/3d-models/07aa5f57ff324d4e8785ded90d2e5c52"
+ },
+ "taza_b": {
+  "uid": "7bc2b14a48d1413e9375c32a53e3ee6f",
+  "ruta": "glbs/000-022/7bc2b14a48d1413e9375c32a53e3ee6f.glb",
+  "nombre": "Aluminum mug (lowpoly)",
+  "licencia": "by",
+  "autor": "xeofox",
+  "url": "https://sketchfab.com/3d-models/7bc2b14a48d1413e9375c32a53e3ee6f"
+ },
+ "taza_blanca": {
+  "uid": "12652c6e0aaf44dda32aab816f433baf",
+  "ruta": "glbs/000-031/12652c6e0aaf44dda32aab816f433baf.glb",
+  "nombre": "Cup",
+  "licencia": "by",
+  "autor": "saleviim",
+  "url": "https://sketchfab.com/3d-models/12652c6e0aaf44dda32aab816f433baf"
+ },
+ "cepillo": {
+  "uid": "4393f707e4d84f0bbe7c5480c974dc1c",
+  "ruta": "glbs/000-056/4393f707e4d84f0bbe7c5480c974dc1c.glb",
+  "nombre": "toothbrush",
+  "licencia": "by",
+  "autor": "jiuyue",
+  "url": "https://sketchfab.com/3d-models/4393f707e4d84f0bbe7c5480c974dc1c"
+ },
+ "espejo": {
+  "uid": "68a8a9f27f6f4fb3b9d568bbb5db1086",
+  "ruta": "glbs/000-020/68a8a9f27f6f4fb3b9d568bbb5db1086.glb",
+  "nombre": "Ornate Mirror",
+  "licencia": "by",
+  "autor": "akonrad",
+  "url": "https://sketchfab.com/3d-models/68a8a9f27f6f4fb3b9d568bbb5db1086"
+ },
+ "tenis": {
+  "uid": "5d7cb3916c074068aa8b69e8225583bf",
+  "ruta": "glbs/000-052/5d7cb3916c074068aa8b69e8225583bf.glb",
+  "nombre": "Common Projects Achilles Low",
+  "licencia": "by",
+  "autor": "alban",
+  "url": "https://sketchfab.com/3d-models/5d7cb3916c074068aa8b69e8225583bf"
+ },
+ "maleta": {
+  "uid": "1758ad5207d943d597db8ff2b21bf827",
+  "ruta": "glbs/000-068/1758ad5207d943d597db8ff2b21bf827.glb",
+  "nombre": "Hard Trolley Bag With Adjustable Handle",
+  "licencia": "by",
+  "autor": "adriansaputra996",
+  "url": "https://sketchfab.com/3d-models/1758ad5207d943d597db8ff2b21bf827"
+ },
+ "caja": {
+  "uid": "f43199f19c3142c68cc672db55d9a40d",
+  "ruta": "glbs/000-106/f43199f19c3142c68cc672db55d9a40d.glb",
+  "nombre": "Cardboard Box",
+  "licencia": "by",
+  "autor": "Andrew.Mischenko",
+  "url": "https://sketchfab.com/3d-models/f43199f19c3142c68cc672db55d9a40d"
+ },
+ "llaves": {
+  "uid": "30afb0dd7d714f6bbbcd4acc891214da",
+  "ruta": "glbs/000-101/30afb0dd7d714f6bbbcd4acc891214da.glb",
+  "nombre": "door keys",
+  "licencia": "by",
+  "autor": "artemtem",
+  "url": "https://sketchfab.com/3d-models/30afb0dd7d714f6bbbcd4acc891214da"
+ },
+ "banca": {
+  "uid": "84426d6537ac4cdc837d602ccabe7036",
+  "ruta": "glbs/000-117/84426d6537ac4cdc837d602ccabe7036.glb",
+  "nombre": "Park Bench",
+  "licencia": "by",
+  "autor": "dutrabr98",
+  "url": "https://sketchfab.com/3d-models/84426d6537ac4cdc837d602ccabe7036"
+ },
+ "farol": {
+  "uid": "a41a06b13d48454a82273310c7aaa175",
+  "ruta": "glbs/000-078/a41a06b13d48454a82273310c7aaa175.glb",
+  "nombre": "Simple Street Lamp",
+  "licencia": "by",
+  "autor": "leonorrdxd",
+  "url": "https://sketchfab.com/3d-models/a41a06b13d48454a82273310c7aaa175"
+ },
+ "copa": {
+  "uid": "be365d4a32184764abc4634c1280e6da",
+  "ruta": "glbs/000-091/be365d4a32184764abc4634c1280e6da.glb",
+  "nombre": "Wine Glass",
+  "licencia": "by",
+  "autor": "RubberMan",
+  "url": "https://sketchfab.com/3d-models/be365d4a32184764abc4634c1280e6da"
+ },
+ "pastel": {
+  "uid": "629e5dada20a4bacbb5ada4b5fe17e08",
+  "ruta": "glbs/000-018/629e5dada20a4bacbb5ada4b5fe17e08.glb",
+  "nombre": "Carrot Cake (3December Day 12)",
+  "licencia": "by",
+  "autor": "bicho.salem",
+  "url": "https://sketchfab.com/3d-models/629e5dada20a4bacbb5ada4b5fe17e08"
+ },
+ "guitarra": {
+  "uid": "a44930f9c14544a6ae6967d5544417e8",
+  "ruta": "glbs/000-058/a44930f9c14544a6ae6967d5544417e8.glb",
+  "nombre": "Guitar",
+  "licencia": "by",
+  "autor": "ivanlynx",
+  "url": "https://sketchfab.com/3d-models/a44930f9c14544a6ae6967d5544417e8"
+ },
+ "tocadiscos": {
+  "uid": "e96369b768ab44a39ed0e629ad6f2622",
+  "ruta": "glbs/000-073/e96369b768ab44a39ed0e629ad6f2622.glb",
+  "nombre": "old recordplayer",
+  "licencia": "by",
+  "autor": "maarten.cappaert",
+  "url": "https://sketchfab.com/3d-models/e96369b768ab44a39ed0e629ad6f2622"
+ },
+ "reloj": {
+  "uid": "f47db77d09fa4b9ca59927b02e2b33e9",
+  "ruta": "glbs/000-066/f47db77d09fa4b9ca59927b02e2b33e9.glb",
+  "nombre": "alarm clock",
+  "licencia": "by",
+  "autor": "Ndego101",
+  "url": "https://sketchfab.com/3d-models/f47db77d09fa4b9ca59927b02e2b33e9"
+ },
+ "camisa": {
+  "uid": "6df08ef8a8504504911ef520cd870aa8",
+  "ruta": "glbs/000-003/6df08ef8a8504504911ef520cd870aa8.glb",
+  "nombre": "Hangers W Clothes",
+  "licencia": "by",
+  "autor": "melaamory",
+  "url": "https://sketchfab.com/3d-models/6df08ef8a8504504911ef520cd870aa8"
+ },
+ "puerta": {
+  "uid": "634fa1602d8f44e7a8e3868fb02c6d39",
+  "ruta": "glbs/000-003/634fa1602d8f44e7a8e3868fb02c6d39.glb",
+  "nombre": "SM Door",
+  "licencia": "by",
+  "autor": "DenisFernandes",
+  "url": "https://sketchfab.com/3d-models/634fa1602d8f44e7a8e3868fb02c6d39"
+ },
+ "mueble": {
+  "uid": "0a46621504c24197b5653608f474f73b",
+  "ruta": "glbs/000-112/0a46621504c24197b5653608f474f73b.glb",
+  "nombre": "Antique Dresser",
+  "licencia": "by",
+  "autor": "DarrenMcnerney3D",
+  "url": "https://sketchfab.com/3d-models/0a46621504c24197b5653608f474f73b"
+ },
+ "buro": {
+  "uid": "965ea1540fbe474e86717cbd45cd36a2",
+  "ruta": "glbs/000-030/965ea1540fbe474e86717cbd45cd36a2.glb",
+  "nombre": "Old Wood Furniture",
+  "licencia": "by",
+  "autor": "topfrank2013",
+  "url": "https://sketchfab.com/3d-models/965ea1540fbe474e86717cbd45cd36a2"
+ },
+ "tetera": {
+  "uid": "af249e607bea40cfa2f275e5e23b8283",
+  "ruta": "glbs/000-057/af249e607bea40cfa2f275e5e23b8283.glb",
+  "nombre": "Soviet Teapot",
+  "licencia": "by",
+  "autor": "TurboSlowSSS",
+  "url": "https://sketchfab.com/3d-models/af249e607bea40cfa2f275e5e23b8283"
+ },
+ "refri": {
+  "uid": "8958d5065ce94a54b12d03568a0b45e7",
+  "ruta": "glbs/000-144/8958d5065ce94a54b12d03568a0b45e7.glb",
+  "nombre": "Fridge(Silent Hill)",
+  "licencia": "by",
+  "autor": "zian_0912",
+  "url": "https://sketchfab.com/3d-models/8958d5065ce94a54b12d03568a0b45e7"
+ },
+ "anillo": {
+  "uid": "99c48e9728604478884611612a39c0c2",
+  "ruta": "glbs/000-019/99c48e9728604478884611612a39c0c2.glb",
+  "nombre": "Simple Ring",
+  "licencia": "by",
+  "autor": "MyHCel",
+  "url": "https://sketchfab.com/3d-models/99c48e9728604478884611612a39c0c2"
+ },
+ "libros": {
+  "uid": "07c4feb4845d40459bb9bba3fd439e79",
+  "ruta": "glbs/000-101/07c4feb4845d40459bb9bba3fd439e79.glb",
+  "nombre": "Book Stack",
+  "licencia": "by",
+  "autor": "MOJackal",
+  "url": "https://sketchfab.com/3d-models/07c4feb4845d40459bb9bba3fd439e79"
+ }
+}

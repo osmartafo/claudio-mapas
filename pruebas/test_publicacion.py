@@ -54,7 +54,7 @@ class Facebook(ConMeta):
                 self.assertNotIn("access_token", k.get("params") or {})
                 self.assertTrue(k["headers"]["Authorization"].startswith("Bearer "))
 
-    @unittest.expectedFailure  # error #20
+    # antes fallaba, error #20
     def test_un_fallo_de_red_al_canjear_el_token_no_se_queda_para_siempre(self):
         http = HTTPFalso([("get", "/v21.0/pag", [requests.ConnectionError("caida"), Resp(200, {"access_token": "EAApagina"})])]).instalar(self)
         facebook._token()
@@ -149,7 +149,7 @@ class YouTube(Base):
         self.assertEqual(youtube.conectar("http://localhost:8765/?code=4%2Fabc&scope=x"), "STORY")
         self.assertEqual(json.load(open(youtube.ARCHIVO))["refresh_token"], "1//nuevo")
 
-    @unittest.expectedFailure  # error #18
+    # antes fallaba, error #18
     def test_reconectar_gana_sobre_la_variable_vieja(self):
         HTTPFalso([("post", "oauth2.googleapis.com/token", Resp(200, {"refresh_token": "1//nuevo", "access_token": "a"})),
                    ("get", "youtube/v3/channels", Resp(200, {"items": []}))]).instalar(self)
@@ -157,7 +157,7 @@ class YouTube(Base):
             youtube.conectar("http://localhost:8765/?code=abc")
             self.assertEqual(youtube._refresh(), "1//nuevo")
 
-    @unittest.expectedFailure  # error #18
+    # antes fallaba, error #18
     def test_titulo_sin_signos_que_youtube_rechaza(self):
         http = HTTPFalso(self.reglas()).instalar(self)
         youtube.subir(self.video, "Lo que <nadie> te dijo del mar\n\nDescripción con <b>")
@@ -202,7 +202,7 @@ class TikTok(Base):
         self.assertEqual(tiktok._acceso(), "nuevo")
         self.assertEqual(json.load(open(tiktok.ARCHIVO))["refresh_token"], "rft.2")
 
-    @unittest.expectedFailure  # error #19
+    # antes fallaba, error #19
     def test_si_sigue_procesando_no_lo_reporta_como_publicado(self):
         HTTPFalso(self.reglas({"status": "PROCESSING_UPLOAD"})).instalar(self)
         with self.assertRaises(RuntimeError):

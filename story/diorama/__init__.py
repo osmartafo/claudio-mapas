@@ -49,9 +49,16 @@ def _registrar(err):
         pass
 
 
+def sirve(spec):
+    """El diorama solo dibuja mapas en vertical. Las curiosidades y toda escena 3D van al motor clásico: aquí saldrían
+    como un mapa vacío, sin el objeto del que se habla."""
+    return spec.get("formato") != "horizontal" and (spec.get("modo") or "mapas") == "mapas" and \
+        not any(e.get("tipo") == "3d" for e in spec.get("escenas") or [] if isinstance(e, dict))
+
+
 def crear_short(spec, voz, clasico, aviso=None):
     """Short para un video de mapas. `clasico` es una función sin argumentos que arma el motor.Short."""
-    if motor_elegido() == "clasico" or spec.get("formato") == "horizontal":  # el diorama solo sabe vertical
+    if motor_elegido() == "clasico" or not sirve(spec):
         return clasico()
     try:
         from .motor import ShortDiorama

@@ -308,30 +308,6 @@ def _base_lista(ruta, tinte, etiqueta=""):
     return img
 
 
-def _ajuste_luz(carpeta):
-    """Mira tres cuadros de la toma: si está quemada regresa un factor para bajar la exposición, si está negra uno
-    para subirla, y None si está bien."""
-    try:
-        from PIL import Image
-        cuadros = sorted(f for f in os.listdir(carpeta) if f.endswith(".jpg"))
-        if not cuadros:
-            return None
-        muestras = [cuadros[0], cuadros[len(cuadros) // 2], cuadros[-1]]
-        medias, quemado = [], []
-        for f in muestras:
-            g = np.asarray(Image.open(os.path.join(carpeta, f)).convert("L").resize((76, 135)), dtype=np.float32) / 255
-            medias.append(g.mean())
-            quemado.append((g > 0.94).mean())
-        media, q = float(np.mean(medias)), float(np.mean(quemado))
-        if q > 0.05 or media > 0.6:  # también manchas quemadas grandes (faros, ventanas), no solo toda la toma
-            return 0.62
-        if media < 0.05:
-            return 1.8
-    except Exception as err:
-        print("revisión de luz:", err)
-    return None
-
-
 def _sin_relampagos(escenas, minimo=1.1):
     """Una toma de menos de un segundo se siente como error: se junta con la anterior (la primera nunca se quita)."""
     buenas = []
@@ -382,6 +358,9 @@ class Short:
             self._tinte_base = skia.Paint(Alphaf=self._tinte.getAlphaf())  # el tinte ya viene aplicado en la imagen
         self.terr = spec.get("territorios", {})
         self.duracion = voz.duracion + 4.4  # incluye la tarjeta final de STORY
+        if spec.get("modo") == "curiosidades":  # los mapas no llevan escenas 3D
+            from . import motores
+            spec["escenas"] = motores.aplicar(spec.get("escenas") or [])
         self._resolver()
         self._grano = self._hacer_grano()
         self.capas_relieve = []
@@ -458,31 +437,33 @@ class Short:
                 trabajos.append((e["modelo"], dur, destino, e))
         if not trabajos:
             return
-        try:
-            from . import tres
-            tres.render_paralelo([(m, d, c) for m, d, c, _ in trabajos], ancho=608, alto=1080, fps=FPS_3D, aviso=aviso)
-            # revisión automática de luz: una toma quemada o negra se vuelve a dibujar con la exposición corregida
-            rehacer = []
-            for m, d, destino, e in trabajos:
-                k = _ajuste_luz(destino)
-                if k and not m.get("_reexpuesta"):
-                    m["exposicion"] = round((m.get("exposicion") or (0.9 if not m.get("ambiente") else 0.85)) * k, 3)
-                    m["_reexpuesta"] = True
-                    import shutil
-                    shutil.rmtree(destino, ignore_errors=True)
-                    rehacer.append((m, d, destino))
-            if rehacer:
-                print(f"Revisión de luz: rehago {len(rehacer)} tomas 3D")
-                tres.render_paralelo(rehacer, ancho=608, alto=1080, fps=FPS_3D)
-            for _, d, destino, e in trabajos:
-                e["_cuadros"] = destino
-                e["_n"] = len([f for f in os.listdir(destino) if f.endswith(".jpg")])
-        except Exception as err:
-            print("Escenas 3D no disponibles, uso tarjetas:", err)
-            for _, _, _, e in trabajos:
-                e["tipo"] = "ilustracion"
-                e.setdefault("broll", {"motivo": e.get("motivo", "libro")})
-            self._resolver_broll()
+        from . import tres
+        tomas = [(m, d, c) for m, d, c, _ in trabajos]
+        for vuelta in range(2):  # una falla suelta de Chromium se arregla repitiendo solo esa escena
+            faltan = [t for t in tomas if not tres.completa(t[2], t[1], FPS_3D)]
+            if not faltan:
+                break
+            try:
+                tres.render_paralelo(faltan, ancho=608, alto=1080, fps=FPS_3D, aviso=aviso if not vuelta else None)
+            except TimeoutError as err:
+                print("Escenas 3D:", err)
+                break  # trabado: otra vuelta tardaría lo mismo; se aprovecha lo que sí quedó
+            except Exception as err:
+                print("Escenas 3D:", err)
+        buenas = [(e, d, c) for _, d, c, e in trabajos if tres.completa(c, d, FPS_3D)]
+        for e, d, c in buenas:
+            e["_cuadros"], e["_n"] = c, tres.cuadros_de(d, FPS_3D)
+        perdidas = [e for *_, e in trabajos if not e.get("_cuadros")]
+        if perdidas:
+            print(f"Escenas 3D sin dibujar: {len(perdidas)} de {len(trabajos)}")
+            self._sin_cuadros(perdidas, [e for e, _, _ in buenas])
+
+    def _sin_cuadros(self, perdidas, buenas):
+        """Las escenas 3D que no se pudieron dibujar pasan a tarjeta ilustrada; las demás se quedan."""
+        for e in perdidas:
+            e["tipo"] = "ilustracion"
+            e.setdefault("broll", {"motivo": e.get("motivo", "libro")})
+        self._resolver_broll()
 
     def _resolver_catalogo(self):
         """Cambia cada {"catalogo": "shark"} por el archivo de un modelo 3D real, y junta los créditos de los autores."""
@@ -527,6 +508,8 @@ class Short:
             if e.get("tipo") != "3d" or not isinstance(e.get("modelo"), dict):
                 continue
             m = e["modelo"]
+            if m.get("motor"):  # un mundo completo, el monitor o un objeto blando: no lleva modelos del catálogo
+                continue
             objs = [o for o in (m.get("objetos") or []) if not o.get("_sin_modelo")]
             reales = [o for o in objs if o.get("archivo")]
             if reales or not hay_catalogo and objs and not any(o.get("_sin_modelo") for o in m.get("objetos") or []):
@@ -574,7 +557,11 @@ class Short:
         n = e.get("_n", 0)
         if not n:
             return False
-        i = int(clamp(round((t - e["_t0"]) * FPS_3D), 0, n - 1))
+        i = max(0, round((t - e["_t0"]) * FPS_3D))
+        if e.get("_vaiven"):  # toma prestada de otra escena: va y viene, nunca se congela
+            i = (i + e["_vaiven"]) % max(1, 2 * n - 2)
+            i = i if i < n else 2 * n - 2 - i
+        i = int(clamp(i, 0, n - 1))
         img = skia.Image.open(os.path.join(e["_cuadros"], f"c{i:05d}.jpg"))
         # sacudida en los golpes: cambia de lado cada cuadro y se apaga en 7 cuadros (como en los shorts de referencia)
         if not hasattr(self, "_sacudidas"):

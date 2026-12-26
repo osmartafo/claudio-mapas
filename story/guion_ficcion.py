@@ -13,6 +13,7 @@ import json, os, re, unicodedata
 
 import anthropic
 
+from . import motores
 from .guionista import _llamar
 
 LEYES = """LAS TRES LEYES DEL MÉTODO (Zepfilms)
@@ -162,6 +163,11 @@ ESCENA
   "alerta": "texto corto de alerta (opcional, terror)"}}
 Una escena con "pantalla" puede ir sin set: se ve el celular sobre la última toma.
 
+ESCENA ESPECIAL (opcional, máximo 2 en todo el corto; lleva también su "set" por si no se puede dibujar)
+- "mensaje": "máximo 8 palabras": en un cuarto oscuro, un monitor se enciende y la frase se escribe sola. Úsala para la prueba o el
+  aviso que nadie debía mandar; pega más si es la revelación.
+- "mundo": un lugar completo donde pasa la historia. Lugares: MUNDOS_DISPONIBLES. Para abrir el corto o para llegar al lugar.
+
 CÁMARA AUTOMÁTICA: NO escribas coordenadas de cámara. Elige el "plano" y el motor coloca la cámara a la distancia y altura
 correctas, con la cabeza completa y un movimiento suave.
 - general: todo el set, para abrir o cerrar. dos: los dos personajes juntos.
@@ -191,7 +197,8 @@ Responde SOLO con JSON {{"sets": {{...}}, "escenas": [...]}}
 """
 
 def _plantilla(texto, genero):
-    return texto.format(leyes=LEYES, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION).replace("GENERO", genero.upper())
+    return texto.format(leyes=LEYES, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION)\
+        .replace("GENERO", genero.upper()).replace("MUNDOS_DISPONIBLES", motores.menu())
 
 
 def _id(texto):

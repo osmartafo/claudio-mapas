@@ -111,6 +111,8 @@ class Corto(Short):
         if escenas and escenas[0].get("desde"):
             escenas[0] = dict(escenas[0])
             escenas[0].pop("desde")
+        from . import motores
+        escenas = motores.aplicar(escenas)
         self.spec = dict(self.spec, escenas=escenas)
 
     def _inicios_de_linea(self):
@@ -176,7 +178,8 @@ class Corto(Short):
         partidas = []
         for e in self.escenas:
             dur = e["_t1"] - e["_t0"]
-            if dur > 6.5 and isinstance(e.get("modelo"), dict):
+            # los motores traen su propio recorrido completo: partirlos repetiría la toma desde el principio
+            if dur > 6.5 and isinstance(e.get("modelo"), dict) and not e["modelo"].get("motor"):
                 mitad = e["_t0"] + dur / 2
                 a = dict(e, _t1=mitad)
                 b = copy.deepcopy(e)
@@ -215,12 +218,21 @@ class Corto(Short):
             m["habla"] = habla
             m["_dur"] = round(dur, 3)
 
+    def _sin_cuadros(self, perdidas, buenas):
+        """Un corto no tiene tarjetas: la escena que no se pudo dibujar toma prestada la más cercana que sí salió,
+        recorrida desde otro punto."""
+        if not buenas:
+            return super()._sin_cuadros(perdidas, buenas)
+        for e in perdidas:
+            otra = min(buenas, key=lambda b: abs(b["_t0"] - e["_t0"]))
+            e["_cuadros"], e["_n"], e["_vaiven"] = otra["_cuadros"], otra["_n"], otra["_n"] - 1
+
     def _sin_figuras(self, hay_catalogo):
         """En los cortos los personajes, cuartos y luces son parte del dibujo: solo se quitan objetos del catálogo
         que no se encontraron."""
         for e in self.escenas:
             m = e.get("modelo")
-            if isinstance(m, dict):
+            if isinstance(m, dict) and not m.get("motor"):
                 m["objetos"] = [o for o in m.get("objetos") or [] if not o.get("_sin_modelo")]
 
     # ---- subtítulos: frases cortas por quien habla

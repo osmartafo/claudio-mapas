@@ -11,18 +11,18 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CARPETA_JS = f"{RAIZ}/assets/tres"
+CARPETA_JS = f"{RAIZ}/assets"
 _servidor = {}
 CUADRO_MS = 20000  # un cuadro que tarda más que esto es un WebGL trabado: la escena cae a tarjeta
 
 
-def _url():
-    """Sirve assets/tres por http local (los módulos de JavaScript no cargan desde file://)."""
+def _url(pagina="tres/escena.html"):
+    """Sirve assets por http local (los módulos de JavaScript no cargan desde file://)."""
     if "url" not in _servidor:
         srv = _Servidor(("127.0.0.1", 0), partial(_Callado, directory=CARPETA_JS))
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        _servidor["url"] = f"http://127.0.0.1:{srv.server_address[1]}/escena.html"
-    return _servidor["url"]
+        _servidor["url"] = f"http://127.0.0.1:{srv.server_address[1]}/"
+    return _servidor["url"] + pagina
 
 
 class _Servidor(ThreadingHTTPServer):
@@ -36,39 +36,122 @@ class _Callado(SimpleHTTPRequestHandler):
         pass
 
 
+def cuadros_de(seg, fps):
+    return max(1, round(seg * fps))
+
+
+def completa(carpeta, seg, fps):
+    """¿Ya están todos los cuadros de esa escena?"""
+    return os.path.isdir(carpeta) and len([f for f in os.listdir(carpeta) if f.endswith(".jpg")]) == cuadros_de(seg, fps)
+
+
+def ajuste_luz(rutas):
+    """Mira unos cuadros de la toma: si está quemada regresa un factor para bajar la exposición, si está negra uno
+    para subirla, y None si está bien."""
+    try:
+        import numpy as np
+        from PIL import Image
+        medias, quemado = [], []
+        for f in rutas:
+            g = np.asarray(Image.open(f).convert("L").resize((76, 135)), dtype=np.float32) / 255
+            medias.append(g.mean())
+            quemado.append((g > 0.94).mean())
+        media, q = float(np.mean(medias)), float(np.mean(quemado))
+        if q > 0.05 or media > 0.6:  # también manchas quemadas grandes (faros, ventanas), no solo toda la toma
+            return 0.62
+        if media < 0.05:
+            return 1.8
+    except Exception as err:
+        print("revisión de luz:", err)
+    return None
+
+
+def _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro):
+    """Una escena completa. Primero dibuja tres cuadros sueltos y revisa la luz: si sale quemada o negra se corrige ahí,
+    con tres cuadros gastados en vez de la toma entera. Esos tres ya no se vuelven a dibujar."""
+    from . import motores
+    n = cuadros_de(seg, fps)
+    motor = modelo.get("motor") in motores.PAGINAS
+    if motor:
+        modelo = motores.para_dibujar(modelo, seg, fps)
+    pag = nav.new_page(viewport={"width": ancho, "height": alto})
+    try:
+        pag.set_default_timeout(60000)
+        pag.goto(_url(motores.pagina(modelo)))
+        pag.wait_for_function("window.listo === true", timeout=60000 if motor else 30000)
+
+        def preparar():
+            # evaluate no tiene tiempo límite propio: una promesa que nunca se resuelve dejaría el hilo colgado
+            pag.evaluate(f"([d, w, h]) => Promise.race([window.preparar(d, w, h), new Promise((_, no) => "
+                         f"setTimeout(() => no(new Error('preparar trabado')), {CUADRO_MS * (9 if motor else 3)}))])", [modelo, ancho, alto])
+
+        def cuadro(i):
+            datos = pag.evaluate(f"u => Promise.race([window.cuadro(u), new Promise((_, no) => "
+                                 f"setTimeout(() => no(new Error('cuadro trabado')), {CUADRO_MS}))])", i / max(1, n - 1))
+            ruta = f"{carpeta}/c{i:05d}.jpg"
+            with open(ruta, "wb") as f:
+                f.write(base64.b64decode(datos.split(",", 1)[1]))
+            return ruta
+
+        preparar()
+        listos = set()
+        if not motor and not modelo.get("_reexpuesta"):  # los motores y los lugares de amor ya traen su luz probada
+            listos = {0, n // 2, n - 1}
+            k = ajuste_luz([cuadro(i) for i in sorted(listos)])
+            if k:
+                modelo = dict(modelo, exposicion=round((modelo.get("exposicion") or (0.9 if not modelo.get("ambiente") else 0.85)) * k, 3))
+                listos = set()
+                pag.goto(_url())
+                pag.wait_for_function("window.listo === true", timeout=30000)
+                preparar()
+        for i in range(n):
+            if i not in listos:
+                cuadro(i)
+            al_cuadro()
+    finally:
+        try:
+            pag.close()
+        except Exception:
+            pass
+
+
 def render_escenas(trabajos, ancho=1080, alto=1920, fps=30, aviso=None):
-    """trabajos: lista de (modelo, segundos, carpeta). Dibuja cada escena en su carpeta como c00000.jpg..."""
+    """trabajos: lista de (modelo, segundos, carpeta). Dibuja cada escena en su carpeta como c00000.jpg... Una escena que
+    falla no tumba a las demás: se borra lo que alcanzó a dibujar, se abre otro navegador y se sigue. Regresa las que fallaron."""
+    import shutil
     from playwright.sync_api import sync_playwright
-    hechos = 0
-    total = sum(max(1, round(seg * fps)) for _, seg, _ in trabajos) or 1
+    hechos, fallaron = 0, []
+    total = sum(cuadros_de(seg, fps) for _, seg, _ in trabajos) or 1
+
+    def al_cuadro():
+        nonlocal hechos
+        hechos += 1
+        if aviso and hechos % 15 == 0:
+            aviso(hechos / total)
+
     with sync_playwright() as p:
         # Railway no tiene tarjeta gráfica (swiftshader dibuja con el procesador); en una Mac de pruebas se usa la suya
         gl = os.environ.get("STORY_3D_GL") or ("metal" if sys.platform == "darwin" else "swiftshader")
-        nav = p.chromium.launch(args=["--use-gl=angle", f"--use-angle={gl}", "--enable-unsafe-swiftshader",
-                                      "--ignore-gpu-blocklist", "--disable-dev-shm-usage"])
+        abrir = lambda: p.chromium.launch(args=["--use-gl=angle", f"--use-angle={gl}", "--enable-unsafe-swiftshader",
+                                                "--ignore-gpu-blocklist", "--disable-dev-shm-usage"])
+        nav = abrir()
         for modelo, seg, carpeta in trabajos:
             os.makedirs(carpeta, exist_ok=True)
-            if len([f for f in os.listdir(carpeta) if f.endswith(".jpg")]) == max(1, round(seg * fps)):
+            if completa(carpeta, seg, fps):
                 continue  # ya estaba dibujada (por ejemplo al rehacer el video con otro look)
-            pag = nav.new_page(viewport={"width": ancho, "height": alto})
-            pag.set_default_timeout(60000)
-            pag.goto(_url())
-            pag.wait_for_function("window.listo === true", timeout=30000)
-            # evaluate no tiene tiempo límite propio: una promesa que nunca se resuelve dejaría el hilo colgado
-            pag.evaluate(f"([d, w, h]) => Promise.race([window.preparar(d, w, h), new Promise((_, no) => "
-                         f"setTimeout(() => no(new Error('preparar trabado')), {CUADRO_MS * 3}))])", [modelo, ancho, alto])
-            n = max(1, round(seg * fps))
-            for i in range(n):
-                datos = pag.evaluate(f"u => Promise.race([window.cuadro(u), new Promise((_, no) => "
-                                     f"setTimeout(() => no(new Error('cuadro trabado')), {CUADRO_MS}))])", i / max(1, n - 1))
-                with open(f"{carpeta}/c{i:05d}.jpg", "wb") as f:
-                    f.write(base64.b64decode(datos.split(",", 1)[1]))
-                hechos += 1
-                if aviso and hechos % 15 == 0:
-                    aviso(hechos / total)
-            pag.close()
+            try:
+                _dibujar(nav, modelo, seg, carpeta, ancho, alto, fps, al_cuadro)
+            except Exception as err:
+                print(f"Escena 3D {os.path.basename(carpeta)} falló:", str(err)[:300])
+                fallaron.append(carpeta)
+                shutil.rmtree(carpeta, ignore_errors=True)
+                try:
+                    nav.close()
+                except Exception:
+                    pass
+                nav = abrir()
         nav.close()
-    return True
+    return fallaron
 
 
 def _trabajador(lote, ancho, alto, fps):
@@ -100,15 +183,19 @@ def _matar(ex):
 
 def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
     """Reparte las escenas entre varios navegadores para tardar menos. Se dibuja a 720x1280 y el motor lo escala.
-    Con tiempo límite total (STORY_3D_LIMITE segundos; por omisión 2 min más 3 s por cuadro de cada navegador):
-    si vence, se matan los navegadores y se lanza TimeoutError, así la escena cae a tarjeta y la cola no se queda tomada."""
+    Con tiempo límite total (STORY_3D_LIMITE segundos; por omisión 3 min más 3 s por cuadro del navegador más cargado):
+    si vence, se matan los navegadores y se lanza TimeoutError, así la cola no se queda tomada.
+    Regresa las carpetas de las escenas que fallaron; las demás quedan completas."""
     import multiprocessing as mp
     n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
     lotes = [[] for _ in range(n)]
-    for k, tr in enumerate(sorted(trabajos, key=lambda x: -x[1])):
-        min(lotes, key=lambda l: sum(x[1] for x in l)).append(tr)
-    total = sum(max(1, round(seg * fps)) for _, seg, _ in trabajos) or 1
-    limite = float(os.environ.get("STORY_3D_LIMITE") or 0) or 120 + 3.0 * total / n
+    from .motores import peso
+    costo = lambda tr: tr[1] * peso(tr[0])  # los mundos completos tardan más por cuadro: así ningún navegador se queda con todos
+    for tr in sorted(trabajos, key=lambda x: -costo(x)):
+        min(lotes, key=lambda l: sum(costo(x) for x in l)).append(tr)
+    total = sum(cuadros_de(seg, fps) for _, seg, _ in trabajos) or 1
+    pesado = max(sum(costo(x) for x in l) for l in lotes) * fps
+    limite = float(os.environ.get("STORY_3D_LIMITE") or 0) or 180 + 3.0 * pesado
 
     def avance():
         if aviso:
@@ -122,7 +209,6 @@ def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
             colgado = True
             _matar(ex)
             raise TimeoutError(f"Las escenas 3D tardaron más de {limite:.0f} s")
-        for f in futuros:
-            f.result()
+        return [c for f in futuros for c in f.result() or []]
     finally:
         ex.shutdown(wait=not colgado, cancel_futures=True)

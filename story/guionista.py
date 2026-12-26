@@ -21,7 +21,7 @@ import unicodedata
 from json_repair import repair_json
 import anthropic
 
-from . import anticopia, revisor
+from . import anticopia, motores, revisor
 from .revisor import ESCENAS_MIN
 
 MODELO = os.environ.get("STORY_MODELO", "claude-haiku-5-5")
@@ -202,6 +202,12 @@ REGLAS DEL 3D
 - Pocos objetos por escena (1 a 4) sin encimarse. "camara": 2 a 4 puntos con "t" de 0 a 1, a 1.5 a 3 veces el tamaño del objeto.
 - "animar": "girar", "mover", "escala", "aparece", "desaparece", "girar_siempre", "rebote".
 - Escenas seguidas pueden repetir el set con otra cámara. "etiquetas" de 1 a 2 palabras, "flechas" para señalar la pieza.
+
+ESCENA ESPECIAL (opcional, máximo 2 en todo el video, solo si de verdad cuenta lo que dice la voz)
+- Un lugar completo y vivo: {"desde": "palabras exactas", "mundo": "faro"}. Lugares: """ + motores.menu() + """.
+- Alguien escribe una frase en un monitor, en un cuarto oscuro: {"desde": "...", "mensaje": "máximo 8 palabras"}.
+- Comida o material blando que tiembla al tocarlo, con una palabra encima: {"desde": "...", "blando": "gelatina", "palabra": "máximo 10 letras"}.
+  Opciones: pastel, gelatina, plastilina. Solo si el tema es de comida, textura o materiales.
 
 ESCENA ILUSTRACION (10 a 20 por ciento, para ideas abstractas)
 {"desde": "palabras exactas", "tipo": "ilustracion", "motivo": "reloj", "titulo": "máximo 5 palabras"}

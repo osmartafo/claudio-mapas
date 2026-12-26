@@ -10,6 +10,8 @@ objeto están aquí, probados a ojo. Así ninguna historia puede salir con forma
 """
 import copy, json, os, re, unicodedata
 
+from . import motores
+
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -185,6 +187,21 @@ LUGARES = {
     },
 }
 
+# lugares que dibujan los otros motores (story/motores.py): sin objetos propios, cada toma es un recorrido completo.
+# "momentos" dice cuándo se pueden usar: la bahía y el jardín son hermosos, así que solo existen en el recuerdo.
+LUGARES.update({
+    "mar": {"que_hay": "la playa a la que iban: el sol metiéndose en el mar, un velero, un faro", "momentos": ("antes",),
+            "mundos": {"horizonte": "horizonte", "velero": "velero", "faro": "faro"}},
+    "jardin": {"que_hay": "un jardín de noche con un cerezo en flor y un puente de madera", "momentos": ("antes",),
+               "mundos": {"cerezo": "cerezo", "puente": "puente"}},
+    "calle": {"que_hay": "la calle donde vivían, de noche, mojada, con papel picado", "momentos": ("antes", "ahora"),
+              "mundos": {"calle": "calle"}},
+    "mensaje": {"que_hay": "un monitor en un cuarto oscuro donde alguien escribe un mensaje que no va a mandar; pon la frase en \"mensaje\", "
+                           "máximo 8 palabras", "momentos": ("ahora",), "mundos": {"monitor": None}},
+})
+for _l in LUGARES.values():
+    _l.setdefault("tomas", _l.get("mundos"))
+
 
 # tomas que en "antes" no enseñan nada: ahí todavía no hay llaves en el piso ni maleta
 SOLO_AHORA = {("puerta", "llaves"), ("puerta", "maleta")}
@@ -254,7 +271,8 @@ def elegir(tema):
 
 # ---------------------------------------------------------------- guion
 def _menu_lugares():
-    return "\n".join(f'- "{k}": {v["que_hay"]}. Tomas: {", ".join(t + (" (solo ahora)" if (k, t) in SOLO_AHORA else "") for t in v["tomas"])}'
+    solo = lambda v: f' (solo "{v["momentos"][0]}")' if len(v.get("momentos") or "12") == 1 else ""
+    return "\n".join(f'- "{k}"{solo(v)}: {v["que_hay"]}. Tomas: {", ".join(t + (" (solo ahora)" if (k, t) in SOLO_AHORA else "") for t in v["tomas"])}'
                      for k, v in LUGARES.items())
 
 
@@ -292,13 +310,15 @@ Cada línea lleva lugar, toma y momento. "antes" es cálido y están las dos cos
 - De 3 a 4 lugares por corto y máximo 4 líneas seguidas en el mismo. Que la imagen enseñe lo que la frase dice o su ausencia. Cambia de toma cada una o dos líneas.
 - Usa "antes" en los recuerdos y "ahora" en todo lo demás. Mínimo dos líneas de "antes". La última siempre es "ahora".
 - El objeto de la historia tiene que ser algo que sí está en esos lugares.
+- "mar", "jardin", "calle" y "mensaje" son especiales: máximo dos líneas en total entre los cuatro, donde más peguen.
+  El recuerdo bonito de la mitad, o el mensaje que no se manda justo antes del golpe. No son obligatorios.
 - No describas la imagen en el texto.
 
 LARGO: de 16 a 24 líneas, de 95 a 150 palabras en total. Números con letra. Sin acotaciones.
 
 Responde SOLO con JSON
 {{"titulo": "máx 55 caracteres, que intrigue", "descripcion": "1 o 2 frases y 3 hashtags", "objeto": "una palabra",
- "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "toma": "", "momento": "ahora"}}], "reflexion": ""}}"""
+ "lineas": [{{"quien": "yo", "texto": "", "lugar": "", "toma": "", "momento": "ahora", "mensaje": "solo si el lugar es mensaje"}}], "reflexion": ""}}"""
 
 
 def _frases(texto):
@@ -311,19 +331,36 @@ def _palabras(texto):
 
 def normalizar(datos):
     """Líneas limpias: solo "yo" y "ex", y siempre un lugar, una toma y un momento que existen."""
-    salida, lugar = [], next(iter(LUGARES))
+    salida, lugar, especiales = [], next(iter(LUGARES)), 0
     for x in datos.get("lineas") or []:
         texto = re.sub(r"\[[^\]]*\]", "", str((x or {}).get("texto") or "")).strip().strip('"') if isinstance(x, dict) else ""
         if not texto:
             continue
-        lugar = x.get("lugar") if x.get("lugar") in LUGARES else lugar
         momento = "antes" if x.get("momento") == "antes" else "ahora"
-        tomas = tomas_de(lugar, momento)
-        salida.append({"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "lugar": lugar,
+        pedido = x.get("lugar")
+        mensaje = " ".join(str(x.get("mensaje") or "").split())[:60]
+        if pedido in LUGARES and momento in LUGARES[pedido].get("momentos", (momento,)) and (pedido != "mensaje" or mensaje):
+            if not LUGARES[pedido].get("mundos"):
+                lugar, especial = pedido, None
+            elif especiales < motores.tope():
+                especiales, especial = especiales + 1, pedido
+            else:
+                especial = None
+        else:
+            especial = None
+        aqui = especial or lugar  # un lugar especial dura una línea; la siguiente vuelve al último lugar normal
+        tomas = tomas_de(aqui, momento)
+        salida.append({"quien": "ex" if str(x.get("quien")).lower().startswith("ex") else "yo", "texto": texto, "lugar": aqui,
                        "toma": x.get("toma") if x.get("toma") in tomas else tomas[0], "momento": momento})
+        if especial == "mensaje":
+            salida[-1]["mensaje"] = mensaje
     if salida:
         ult = salida[-1]
-        ult["momento"] = "ahora"
+        if ult["momento"] != "ahora" or LUGARES[ult["lugar"]].get("mundos"):  # el golpe final siempre cae en la casa, y ahora
+            ult.pop("mensaje", None)
+            ult.update(momento="ahora", lugar=lugar)
+            if ult["toma"] not in tomas_de(lugar, "ahora"):
+                ult["toma"] = tomas_de(lugar, "ahora")[0]
     return salida
 
 
@@ -376,6 +413,10 @@ def escenas(lineas):
     salida, previa, repes, usadas = [], None, 0, {}
     for i, l in enumerate(lineas):
         toma, opciones = l["toma"], tomas_de(l["lugar"], l["momento"])
+        if LUGARES[l["lugar"]].get("mundos"):
+            previa, repes = None, 0
+            salida.append({"linea": i + 1, "mensaje": l["mensaje"]} if l["lugar"] == "mensaje" else {"linea": i + 1, "mundo": LUGARES[l["lugar"]]["mundos"][toma]})
+            continue
         clave = (l["lugar"], l["momento"], toma)
         if clave == previa or usadas.get(clave, -9) > len(salida) - 3:
             corta = len(_palabras(l["texto"])) <= 3
@@ -402,7 +443,7 @@ def armar(datos, pareja, forma, tema=""):
     for i, l in enumerate(lineas):  # aire entre frases, y un silencio más largo antes de la que rompe
         l["emocion"] = True
         l["pausa"] = 1.15 if i == len(lineas) - 2 else 0.8 if len(_palabras(l["texto"])) <= 3 or l["texto"].endswith("?") else 0.5
-    sets = {f'{l["lugar"]}_{l["momento"]}': escenario(l["lugar"], l["momento"]) for l in lineas}
+    sets = {f'{l["lugar"]}_{l["momento"]}': escenario(l["lugar"], l["momento"]) for l in lineas if not LUGARES[l["lugar"]].get("mundos")}
     personajes = [{"id": "yo", "nombre": "Yo", "voz": yo}]
     if any(l["quien"] == "ex" for l in lineas):
         personajes.append({"id": "ex", "nombre": "Ex", "voz": ex})

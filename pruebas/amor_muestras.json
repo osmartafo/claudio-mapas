@@ -64,8 +64,8 @@
    {
     "quien": "yo",
     "texto": "No nos gritamos.",
-    "lugar": "puerta",
-    "toma": "general",
+    "lugar": "calle",
+    "toma": "calle",
     "momento": "ahora"
    },
    {
@@ -78,9 +78,10 @@
    {
     "quien": "yo",
     "texto": "Un día dejamos de contarnos las cosas.",
-    "lugar": "cama",
-    "toma": "general",
-    "momento": "ahora"
+    "lugar": "mensaje",
+    "toma": "monitor",
+    "momento": "ahora",
+    "mensaje": "¿Cómo te fue hoy?"
    },
    {
     "quien": "yo",

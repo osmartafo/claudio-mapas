@@ -41,6 +41,6 @@ class Limite(Base):
 
     def test_cada_cuadro_lleva_tiempo_limite_en_el_navegador(self):
         import inspect
-        fuente = inspect.getsource(tres.render_escenas)
+        fuente = inspect.getsource(tres._dibujar)
         self.assertIn("Promise.race([window.cuadro(u)", fuente)
         self.assertIn("set_default_timeout", fuente)

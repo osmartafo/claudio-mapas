@@ -8,6 +8,8 @@ from story import amor, catalogo, generos
 
 MUESTRAS = json.load(open(os.path.join(os.path.dirname(__file__), "amor_muestras.json"), encoding="utf-8"))
 
+CON_SET = [n for n, l in amor.LUGARES.items() if not l.get("mundos")]
+
 
 def borrador(pareja="mujer_y_hombre"):
     return copy.deepcopy(MUESTRAS[pareja])
@@ -16,7 +18,7 @@ def borrador(pareja="mujer_y_hombre"):
 class Lugares(Base):
     def test_todo_lo_que_usan_los_lugares_existe(self):
         mods = amor.modelos()
-        for nombre in amor.LUGARES:
+        for nombre in CON_SET:
             for momento in ("antes", "ahora"):
                 s = amor.escenario(nombre, momento)
                 ids = [o["id"] for o in s["objetos"]]
@@ -30,7 +32,7 @@ class Lugares(Base):
                 self.assertFalse([o for o in s["objetos"] if o.get("forma") == "personaje"], "en amor no hay muñecos")
 
     def test_antes_y_ahora_son_distintos_en_todos(self):
-        for nombre in amor.LUGARES:
+        for nombre in CON_SET:
             a, b = amor.escenario(nombre, "antes"), amor.escenario(nombre, "ahora")
             self.assertNotEqual(a["ambiente"], b["ambiente"])
 
@@ -94,7 +96,26 @@ class Guion(Base):
         for p, m in MUESTRAS.items():
             es = amor.armar(m, p, m["forma"])["escenas"]
             for a, b in zip(es, es[1:]):
-                self.assertFalse(a["set"] == b["set"] and a["toma"] == b["toma"], p)
+                self.assertFalse("set" in a and a["set"] == b.get("set") and a["toma"] == b["toma"], p)
+
+    def test_lugares_especiales_con_tope_y_a_su_hora(self):
+        m = borrador()
+        for l in m["lineas"]:
+            l.update(lugar="mar", toma="velero", momento="antes")
+        lineas = amor.normalizar(m)
+        self.assertEqual(sum(l["lugar"] == "mar" for l in lineas), 2, "nunca más de dos en todo el corto")
+        self.assertNotIn(lineas[-1]["lugar"], ("mar", "jardin", "calle", "mensaje"), "el final siempre cae en la casa")
+        m["lineas"][2]["momento"] = "ahora"  # la playa solo existe en el recuerdo
+        self.assertNotEqual(amor.normalizar(m)[2]["lugar"], "mar")
+        m["lineas"][3].update(lugar="mensaje", momento="ahora")
+        self.assertNotEqual(amor.normalizar(m)[3]["lugar"], "mensaje", "sin frase no hay monitor")
+
+    def test_el_mensaje_llega_a_la_escena(self):
+        m = borrador()
+        spec = amor.armar(m, "mujer_y_hombre", "una_voz")
+        self.assertIn("¿Cómo te fue hoy?", [e.get("mensaje") for e in spec["escenas"]])
+        self.assertIn("calle", [e.get("mundo") for e in spec["escenas"]])
+        self.assertFalse([k for k in spec["sets"] if k.startswith(("mensaje", "calle", "mar", "jardin"))])
 
 
 class Parejas(Base):

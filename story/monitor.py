@@ -101,12 +101,19 @@ def instalar_filtro(logger=None):
             h.addFilter(FiltroSecretos())
 
 
+def es_ruido(mensaje):
+    """Lo que asyncio avisa cuando el bot se apaga para actualizarse: no es una falla."""
+    return str(mensaje).startswith("Task was destroyed but it is pending")
+
+
 class _Captura(logging.Handler):
     def emit(self, record):
         if record.levelno < logging.ERROR:
             return
         detalle = "".join(traceback.format_exception(*record.exc_info)) if record.exc_info else ""
         mensaje = record.getMessage()
+        if es_ruido(mensaje):
+            return
         if record.exc_info and record.exc_info[1] is not None:
             mensaje = f"{mensaje}: {type(record.exc_info[1]).__name__}: {record.exc_info[1]}"
         registrar(record.name if record.name != "root" else "bot", mensaje, detalle)

@@ -49,7 +49,7 @@ PASOS = {
         "Entra a elevenlabs.io y abre API Keys", "Edita la llave de STORY y activa el permiso Speech to Text (también User, en lectura)",
         "Guarda y mándame otra vez la nota de voz: no hay que tocar nada en Railway", "Mientras tanto escríbeme, eso sí funciona"]),
     "voz_permiso": ("La llave de ElevenLabs no me deja ver tus créditos", [
-        "Entra a elevenlabs.io y abre API Keys", "Edita la llave de STORY y activa el permiso User (lectura)",
+        "Entra a elevenlabs.io y abre API Keys", "Edita la llave de STORY y activa User (lectura) y Speech to Text, que es lo que me deja oír tus notas de voz",
         "No es urgente: las voces pueden seguir funcionando. Solo así puedo avisarte antes de que se acaben"]),
     "meta_token": ("El permiso de Facebook e Instagram ya no sirve", [
         "Entra a business.facebook.com, abre Configuración y luego Usuarios del sistema", "Elige tu usuario del sistema y toca Generar token",
@@ -372,7 +372,7 @@ def errores():
     n = "Errores recientes"
     visto = _guardado().get("errores_vistos", "")
     corte = max(visto, time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() - 86400)))
-    nuevos = [x for x in monitor._leer() if isinstance(x, dict) and str(x.get("cuando", ""))[:19] > corte]
+    nuevos = [x for x in monitor._leer() if isinstance(x, dict) and str(x.get("cuando", ""))[:19] > corte and not monitor.es_ruido(x.get("mensaje", ""))]
     if not nuevos:
         return _r("errores", n, "ok", "ninguno en las últimas 24 horas")
     cuenta = {}

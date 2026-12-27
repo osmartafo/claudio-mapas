@@ -204,6 +204,16 @@ class Mundos(Base):
             self.assertEqual([g["yo"]["hombre"], g["ex"]["hombre"]], [amor.PAREJAS[tipo][i].startswith("hombre") for i in (0, 1)])
 
 
+class Ruido(Base):
+    def test_apagarse_no_cuenta_como_error(self):
+        import logging
+        from story import monitor
+        with mock.patch.object(monitor, "registrar") as r:
+            for texto in ("Task was destroyed but it is pending!\ntask: <Task pending name='x'>", "voz"):
+                monitor._Captura().emit(logging.LogRecord("asyncio", logging.ERROR, "", 0, texto, None, None))
+        self.assertEqual([c.args[1] for c in r.call_args_list], ["voz"])
+
+
 class Parejas(Base):
     def test_las_parejas_cambian_de_un_video_a_otro(self):
         elenco = []

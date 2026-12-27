@@ -28,6 +28,7 @@ Especificación (lo que escribe el guionista, humano o IA):
 """
 from . import marca
 import json, math, os, subprocess, threading, unicodedata, gzip, zlib
+from . import maquina
 import numpy as np
 import skia
 from . import broll as _broll
@@ -1170,7 +1171,7 @@ class Short:
             cmd += ["-map", "0:v", "-map", "1:a"]
         if voz_mp3 or musica_wav:
             cmd += ["-c:a", "aac", "-b:a", "192k"]
-        cmd += ["-t", f"{self.duracion:.2f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", "-pix_fmt", "yuv420p",
+        cmd += ["-t", f"{self.duracion:.2f}", "-c:v", "libx264", "-threads", str(maquina.nucleos()), "-preset", "veryfast", "-crf", "21", "-maxrate", "8M", "-bufsize", "16M", "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart", tmp]
         pr = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         try:

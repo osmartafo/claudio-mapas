@@ -4,6 +4,7 @@ Platica contigo por texto o nota de voz, te propone ideas como botones y produce
 """
 import asyncio, json, html, logging, os, re, secrets, time, unicodedata
 from datetime import datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from telegram import (Update, InlineKeyboardButton as Boton, InlineKeyboardMarkup as Botones,
@@ -61,6 +62,27 @@ def _guardar_hechos():
         guardar_json(_HECHOS, {str(k): list(v) for k, v in ultimos.items()})
     except Exception:
         logging.exception("guardar hechos")
+
+
+def _ruta_fila():
+    return os.path.join(os.path.dirname(_HECHOS), "fila.json")
+
+
+def _leer_fila():
+    try:
+        return [p for p in json.load(open(_ruta_fila())) if p.get("tema") and p.get("chat")]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
+def _anotar_fila(pedido, quitar=False):
+    """Lo que pediste a mano queda en disco hasta que termina: si el bot se reinicia, no se pierde sin avisar."""
+    try:
+        otros = [p for p in _leer_fila() if p.get("id") != pedido["id"]]
+        en_orden = sorted(otros + ([] if quitar else [pedido]), key=lambda p: p["id"])
+        guardar_json(_ruta_fila(), en_orden)
+    except Exception:
+        logging.exception("guardar la fila")
 
 
 def _ruta_publicados():
@@ -1123,7 +1145,55 @@ async def voz(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------- producción ----------------
-async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, horizontal=False, nuevo=False, forzar=None):
+ESPERA_SUBIDA = 8  # segundos entre intentos de mandar un video ya hecho
+
+
+class _MensajeSuelto:
+    """Hace de mensaje para los pedidos que se retoman tras un reinicio: ahí ya no hay un mensaje tuyo que contestar."""
+
+    def __init__(self, bot, chat):
+        self._bot, self.chat_id = bot, chat
+
+    async def reply_text(self, texto, **k):
+        return await self._bot.send_message(self.chat_id, texto, **k)
+
+    async def reply_video(self, video, **k):
+        return await self._bot.send_video(self.chat_id, video, **k)
+
+
+async def retomar_fila(app):
+    """Tras un reinicio sigue con lo que habías pedido. Un video que ya tumbó al bot dos veces no se intenta más."""
+    pedidos = _leer_fila()
+    try:
+        guardar_json(_ruta_fila(), [])
+    except Exception:  # sin poder borrar la nota se repetiría en cada arranque
+        logging.exception("vaciar la fila")
+        return
+    seguir, rendidos = [], []
+    for p in pedidos:
+        cortado = p.get("fase") == "haciendo"
+        (rendidos if cortado and p.get("intentos", 0) >= 1 else seguir).append(dict(p, intentos=p.get("intentos", 0) + cortado,
+                                                                                    nuevo=bool(p.get("nuevo")) and not cortado))
+    for p in rendidos:
+        try:
+            await app.bot.send_message(p["chat"], f"⚠️ Me reinicié dos veces haciendo <b>{e(p['tema'])}</b>. Lo dejo para no trabarme.",
+                                       parse_mode=ParseMode.HTML, reply_markup=Botones(
+                                           [[Boton("🔁 Intentar de nuevo", callback_data=_nueva_idea(p["tema"], (p.get("forzar") or {}).get("modo")))],
+                                            [Boton("🩺 Revisar salud", callback_data="sal:ver")]]))
+        except Exception:
+            logging.exception("aviso de pedido abandonado")
+    for chat in {p["chat"] for p in seguir}:
+        try:
+            await app.bot.send_message(chat, "🔄 Me reinicié. Sigo solo con lo que me habías pedido:\n\n" +
+                                       "\n".join(f"• <b>{e(p['tema'])}</b>" for p in seguir if p["chat"] == chat), parse_mode=ParseMode.HTML)
+        except Exception:
+            logging.exception("aviso de fila retomada")
+    for p in seguir:
+        u = SimpleNamespace(effective_message=_MensajeSuelto(app.bot, p["chat"]), effective_chat=SimpleNamespace(id=p["chat"]))
+        _en_fondo(producir(u, SimpleNamespace(bot=app.bot), p["tema"], p.get("horizontal", False), p["nuevo"], p.get("forzar"), p["intentos"]))
+
+
+async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, horizontal=False, nuevo=False, forzar=None, intentos=0):
     msg = update.effective_message
     tema = (tema or "").strip()
     if not tema:
@@ -1135,6 +1205,17 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
     if forzar and generos.apagado(forzar.get("modo")):
         await msg.reply_text(generos.aviso(forzar["modo"]))
         return
+    pedido = {"id": time.time_ns(), "chat": update.effective_chat.id, "tema": tema, "horizontal": horizontal, "nuevo": nuevo,
+              "forzar": forzar, "intentos": intentos, "fase": "fila"}
+    _anotar_fila(pedido)
+    try:
+        await _producir(update, ctx, msg, tema, horizontal, nuevo, forzar, pedido)
+    finally:
+        if not asyncio.current_task().cancelling():  # al apagarse el bot se conserva la nota
+            _anotar_fila(pedido, quitar=True)
+
+
+async def _producir(update, ctx, msg, tema, horizontal, nuevo, forzar, pedido):
     if cola.locked():
         estado["en_fila"] += 1
         await msg.reply_text(f"🕒 <b>{e(tema)}</b> quedó en fila. Empiezo en cuanto termine el video actual.",
@@ -1144,6 +1225,7 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
             estado["en_fila"] -= 1
         estado["ahora"], estado["inicio"] = tema, time.time()
         monitor.estado_bot["ahora"] = tema
+        _anotar_fila(dict(pedido, fase="haciendo"))
         tarjeta = None
         loop = asyncio.get_running_loop()
         ultimo = {"t": 0.0, "texto": ""}
@@ -1166,19 +1248,29 @@ async def producir(update: Update, ctx: ContextTypes.DEFAULT_TYPE, tema: str, ho
             hechos[n] = (video, texto, tema, horizontal)
             _guardar_hechos()
             seg = int(time.time() - estado["inicio"])
-            await tarjeta.edit_text(f"🎬 <b>{e(tema)}</b>\n\n" + "\n".join(f"✅ {p}" for p in PASOS) +
-                                    f"\n\n<code>{barra(1)}</code>\n⏱️ Listo en {seg // 60}:{seg % 60:02d}",
-                                    parse_mode=ParseMode.HTML)
+            try:
+                await tarjeta.edit_text(f"🎬 <b>{e(tema)}</b>\n\n" + "\n".join(f"✅ {p}" for p in PASOS) +
+                                        f"\n\n<code>{barra(1)}</code>\n⏱️ Listo en {seg // 60}:{seg % 60:02d}",
+                                        parse_mode=ParseMode.HTML)
+            except Exception:  # el video ya está hecho: que no se pueda editar la tarjeta no impide mandarlo
+                logging.exception("tarjeta final")
             titulo, _, resto = texto.partition("\n")
             caption = f"<b>{e(titulo)}</b>\n\n{e(resto.strip()[:850])}"
             graves = fallas_graves(video)
             if graves:  # el piloto no lo publicaría: aquí se avisa para que lo revises antes de tocar Publicar
                 caption = f"⚠️ <b>Revísalo antes de publicar:</b> {e('; '.join(graves))}\n\n" + caption
-            await ctx.bot.send_chat_action(msg.chat_id, ChatAction.UPLOAD_VIDEO)
             envio = await asyncio.to_thread(copia_telegram, video)
-            with open(envio, "rb") as f:
-                await msg.reply_video(f, caption=caption, parse_mode=ParseMode.HTML, supports_streaming=True,
-                                      reply_markup=botones_video(n), read_timeout=600, write_timeout=600)
+            for vuelta in range(3):  # subir a Telegram falla a ratos: no se tira un video ya pagado por eso
+                try:
+                    with open(envio, "rb") as f:
+                        await msg.reply_video(f, caption=caption, parse_mode=ParseMode.HTML, supports_streaming=True,
+                                              reply_markup=botones_video(n), read_timeout=600, write_timeout=600)
+                    break
+                except NetworkError as err:  # incluye TimedOut
+                    if vuelta == 2 or isinstance(err, BadRequest):
+                        raise
+                    logging.warning("no pude subir el video a Telegram, lo intento otra vez: %s", err)
+                    await asyncio.sleep(ESPERA_SUBIDA)
         except Exception as err:
             logging.exception("video")
             otra_vez = Botones([[Boton("🔁 Intentar de nuevo", callback_data=_nueva_idea(tema, (forzar or {}).get("modo")))],
@@ -1569,6 +1661,10 @@ async def al_arrancar(app: Application):
         await avisar_actualizacion(app)
     except Exception:
         logging.exception("arranque")
+    try:
+        await retomar_fila(app)
+    except Exception:
+        logging.exception("retomar la fila")
     await app.bot.set_my_commands([
         BotCommand("start", "Menú principal"),
         BotCommand("ideas", "Ideas de temas"),

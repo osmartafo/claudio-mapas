@@ -1,7 +1,7 @@
 """Render OpenGL del diorama (generaliza render.py de la skill mapas-diorama).
 
 Cada cuadro es función pura del tiempo. Luz horneada + acumulación de subcuadros (antialias, desenfoque de movimiento
-y de lente) + bloom + ACES + viñeta. El grano se pone después del reescalado, a la resolución final.
+y de lente) + bloom + ACES + viñeta.
 
 Novedades frente a la skill:
   - 16 canales de zona (4 texturas RGBA) con color, relleno, borde, altura y foco por canal.
@@ -163,7 +163,7 @@ void main(){
   vec3 c = texture(acc, uv).rgb + texture(bloom, uv).rgb * bloomA;
   c = aces(c * exposure);
   vec2 q = uv - 0.5; q.x *= 0.5625;
-  c *= mix(1.0, smoothstep(0.85, 0.18, length(q)), 0.55);
+  c *= mix(1.0, smoothstep(0.85, 0.18, length(q)), 0.22);
   c = pow(c, vec3(1.0/2.2));
   o = vec4(c, 1.0);
 }'''
@@ -485,7 +485,7 @@ class Escena:
         self.levels[0][0].use(1)
         self.fin_p["acc"].value = 0
         self.fin_p["bloom"].value = 1
-        self.fin_p["exposure"].value = 1.25
+        self.fin_p["exposure"].value = 2.3
         self.fin_p["bloomA"].value = 0.22
         self.fin_v.render(mgl.TRIANGLE_STRIP)
         return np.frombuffer(self.out.read(components=3), np.uint8).reshape(H, W, 3)[::-1]

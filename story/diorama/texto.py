@@ -332,7 +332,7 @@ class Capa:
 
     # ---------- todo junto ----------
     def componer(self, frame, t):
-        """frame: arreglo HxWx3 uint8 a la resolución final, ya con grano. Regresa imagen PIL RGB."""
+        """frame: arreglo HxWx3 uint8 a la resolución final. Regresa imagen PIL RGB."""
         base = Image.fromarray(frame)
         self._marcas(base, t)
         self._textos(base, t)

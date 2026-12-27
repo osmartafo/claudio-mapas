@@ -2,6 +2,7 @@
 from pruebas import _entorno
 from pruebas._entorno import Base, actualizacion, contexto, correr
 import asyncio, os, unittest
+from types import SimpleNamespace
 from unittest import mock
 
 import requests
@@ -181,6 +182,67 @@ class Produccion(BaseBot):
             correr(bot.producir(u, ctx, "Alaska"))
         self.assertFalse(bot.cola.locked())
         self.assertIsNone(bot.estado["ahora"])
+
+    def test_si_telegram_se_tarda_vuelve_a_mandar_el_video(self):
+        u, ctx = actualizacion(111), contexto()
+        manda, fallas = u.message.reply_video, [bot.NetworkError("Timed out")]
+
+        async def a_la_segunda(*a, **k):
+            if fallas:
+                raise fallas.pop()
+            return await manda(*a, **k)
+        u.message.reply_video = a_la_segunda
+        with mock.patch.object(bot, "ESPERA_SUBIDA", 0), mock.patch.object(bot, "hacer_video", side_effect=self.hacer), self.assertLogs(level="WARNING"):
+            correr(bot.producir(u, ctx, "Alaska"))
+        self.assertEqual([t for t, _, _ in u.message.enviados].count("video"), 1)
+        self.assertNotIn("falló", textos(u.message))
+
+    def test_la_fila_queda_en_disco_y_se_borra_al_terminar(self):
+        vistos = []
+
+        def hacer(*a):
+            vistos.extend(bot._leer_fila())
+            return self.hacer(*a)
+        with mock.patch.object(bot, "hacer_video", side_effect=hacer):
+            correr(bot.producir(actualizacion(111), contexto(), "Alaska"))
+        self.assertEqual([(p["tema"], p["fase"]) for p in vistos], [("Alaska", "haciendo")])
+        self.assertEqual(bot._leer_fila(), [])
+
+    def test_tras_un_reinicio_retoma_lo_pedido_y_avisa(self):
+        bot.guardar_json(bot._ruta_fila(), [
+            {"id": 1, "chat": 111, "tema": "Texas", "fase": "haciendo", "intentos": 0, "nuevo": True},
+            {"id": 2, "chat": 111, "tema": "Llantas", "fase": "fila", "intentos": 0, "nuevo": True}])
+        ctx = contexto()
+
+        async def todo():
+            await bot.retomar_fila(ctx.bot and SimpleNamespace(bot=ctx.bot))
+            await asyncio.gather(*[t for t in asyncio.all_tasks() if t is not asyncio.current_task()])
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv:
+            correr(todo())
+        self.assertEqual([(c.args[0], c.args[3]) for c in hv.call_args_list], [("Texas", False), ("Llantas", True)])  # Texas reusa lo ya pagado
+        self.assertEqual([x[0] for x in ctx.bot.enviados].count("video"), 2)
+        self.assertIn("Me reinicié", ctx.bot.enviados[0][2])
+        self.assertEqual(bot._leer_fila(), [])
+
+    def test_un_video_que_tumba_al_bot_dos_veces_no_se_repite(self):
+        bot.guardar_json(bot._ruta_fila(), [{"id": 1, "chat": 111, "tema": "Texas", "fase": "haciendo", "intentos": 1}])
+        ctx = contexto()
+        with mock.patch.object(bot, "hacer_video") as hv:
+            correr(y_esperar(bot.retomar_fila(SimpleNamespace(bot=ctx.bot))))
+        hv.assert_not_called()
+        self.assertIn("dos veces", ctx.bot.enviados[0][2])
+        self.assertEqual(bot._leer_fila(), [])
+
+    def test_si_se_apaga_a_la_mitad_el_pedido_se_conserva(self):
+        async def corta():
+            t = asyncio.create_task(bot.producir(actualizacion(111), contexto(), "Alaska"))
+            await asyncio.sleep(0.1)
+            t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+        import time as _t
+        with mock.patch.object(bot, "hacer_video", side_effect=lambda *a: _t.sleep(0.3)):
+            correr(corta())
+        self.assertEqual([p["tema"] for p in bot._leer_fila()], ["Alaska"])
 
     def test_tipo_apagado_no_se_produce(self):
         u, ctx = actualizacion(111), contexto()

@@ -190,7 +190,8 @@ def render_paralelo(trabajos, ancho=720, alto=1280, fps=30, aviso=None):
     Solo se corta si dejan de salir cuadros (STORY_3D_CALLADO) o si pasa el tope total (STORY_3D_LIMITE, una hora): entonces se matan los
     navegadores y se lanza TimeoutError, así la cola no se queda tomada. Regresa las carpetas que fallaron; las demás quedan completas."""
     import multiprocessing as mp
-    n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS", min(4, os.cpu_count() or 2)))))
+    from . import maquina
+    n = max(1, min(len(trabajos), int(os.environ.get("STORY_3D_PROCESOS") or maquina.dibujantes())))
     total = sum(cuadros_de(seg, fps) for _, seg, _ in trabajos) or 1
     limite, callado = float(os.environ.get("STORY_3D_LIMITE") or 3600), float(os.environ.get("STORY_3D_CALLADO") or CALLADO)
 

@@ -1,13 +1,13 @@
 """Render del diorama en paralelo y reanudable.
 
-El video se parte en bloques de cuadros (1 s cada uno). Varios procesos (uno por cada par de núcleos, o
+El video se parte en bloques de cuadros (1 s cada uno). Varios procesos (uno por cada par de núcleos, hasta 4, o
 STORY_PROCESOS) toman bloques libres con un archivo de candado, dibujan sus cuadros y los guardan como un pedacito
 de video. Un bloque terminado es un archivo .mp4 que ya no se vuelve a dibujar, así que si el render se corta
 (reinicio de Railway, error, falta de memoria) la siguiente llamada sigue desde el último bloque completo.
 Al final los pedacitos se pegan sin recomprimir y se mezcla el audio igual que el motor clásico.
 
 Perfiles (STORY_CALIDAD):
-  rapida   720x1280 interno, 4 subcuadros, celdas de 6 px, reescalado lanczos a 1080x1920 y grano encima
+  rapida   720x1280 interno, 4 subcuadros, celdas de 6 px, reescalado lanczos a 1080x1920
   normal   864x1536 interno, 8 subcuadros, celdas de 4 px
   maxima   1080x1920 interno, 14 subcuadros, celdas de 3 px (lo de la skill)
 """
@@ -21,6 +21,8 @@ import sys
 import time
 
 import numpy as np
+
+from .. import maquina
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 W_FINAL, H_FINAL = 1080, 1920
@@ -42,18 +44,10 @@ def perfil(nombre=None):
     return p
 
 
-def nucleos():
-    try:
-        return len(os.sched_getaffinity(0))
-    except Exception:
-        return os.cpu_count() or 2
-
-
 def reparto():
-    """(procesos, hilos de llvmpipe por proceso). Por defecto un proceso por cada 2 núcleos."""
-    n = nucleos()
-    p = int(os.environ.get("STORY_PROCESOS") or max(1, n // 2))
-    return max(1, p), max(1, n // max(1, p))
+    """(procesos, hilos de llvmpipe por proceso), según lo que de verdad le toca al contenedor (ver maquina.py)."""
+    p = int(os.environ.get("STORY_PROCESOS") or maquina.dibujantes())
+    return max(1, p), max(1, maquina.nucleos() // max(1, p))
 
 
 # ---------------- contexto gráfico para los procesos ----------------
@@ -108,15 +102,9 @@ def cerrar_xvfb():
         _xvfb = None
 
 
-# ---------------- grano a la resolución final ----------------
-def granos(n=6, amp=2.6, semilla=11):
-    rng = np.random.default_rng(semilla)
-    return [rng.normal(0, amp, (H_FINAL, W_FINAL, 1)).astype(np.int16) for _ in range(n)]
-
-
 # ---------------- trabajador ----------------
 class Dibujante:
-    """Arma un cuadro final (relieve + reescalado + grano + textos). Vive dentro de un proceso de render."""
+    """Arma un cuadro final (relieve + reescalado + textos). Vive dentro de un proceso de render."""
 
     def __init__(self, trabajo, prf):
         from PIL import Image
@@ -129,15 +117,12 @@ class Dibujante:
         self.escena = Escena(plan, rutas["relieve"], rutas["video"], prf["W"], prf["H"], prf["samples"], prf["malla"], detalle=prf["detalle"])
         self.capa = Capa(plan, self.escena.marco, self.escena.cam, W_FINAL, H_FINAL)
         self.capa._altura = (np.load(os.path.join(rutas["relieve"], "height.npy")), plan["caja"])
-        self.granos = granos()
 
     def cuadro(self, n):
         t = n / self.plan["fps"]
         img = self.escena.render(t)
         if img.shape[1] != W_FINAL:
             img = np.asarray(self.Image.fromarray(img).resize((W_FINAL, H_FINAL), self.Image.LANCZOS))
-        g = self.granos[n % len(self.granos)]
-        img = np.clip(img.astype(np.int16) + g, 0, 255).astype(np.uint8)
         return self.capa.componer(img, t)
 
 
@@ -210,7 +195,7 @@ def cuadros_fijos(trabajo, nombre_perfil, tiempos, carpeta):
 def preparar_trabajo(plan, poligonos, base, nombre_perfil, aviso=print):
     from . import preparar
     limpio = {k: v for k, v in plan.items() if not k.startswith("_") and k != "avisos"}
-    clave = hashlib.sha1((json.dumps(limpio, sort_keys=True, ensure_ascii=False) + nombre_perfil + "v1").encode()).hexdigest()[:12]
+    clave = hashlib.sha1((json.dumps(limpio, sort_keys=True, ensure_ascii=False) + nombre_perfil + "v2").encode()).hexdigest()[:12]
     trabajo = os.path.join(base, f"diorama_{clave}")
     os.makedirs(os.path.join(trabajo, "bloques"), exist_ok=True)
     if not os.path.exists(os.path.join(trabajo, "rutas.json")):
@@ -237,6 +222,8 @@ def renderizar(trabajo, nombre_perfil, progreso=None, aviso=print):
         procesos, hilos = reparto()
         env = entorno_gl()
         env["LP_NUM_THREADS"] = str(hilos)
+        for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):  # si no, numpy abre un hilo por núcleo del servidor
+            env[k] = "1"
         env["PYTHONPATH"] = RAIZ + os.pathsep + env.get("PYTHONPATH", "")
         prs = [subprocess.Popen([sys.executable, "-m", "story.diorama.render", "trabajar", trabajo, nombre_perfil], cwd=RAIZ, env=env)
                for _ in range(min(procesos, bloques - hechos()))]

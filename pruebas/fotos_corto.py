@@ -35,6 +35,7 @@ def modelos(corto):
                     pass
         m.setdefault("ambiente", "terror" if genero == "terror" else "noche")
         m["genero"] = genero
+        m.update(e.get("mundo") if isinstance(e.get("mundo"), dict) else {})
         m.setdefault("personajes", "caricatura")
         planos = [x for x in os.environ.get("PLANOS", "").split(",") if x]
         if planos:
@@ -57,6 +58,9 @@ def main():
     ruta = sys.argv[1]
     salida = sys.argv[2] if len(sys.argv) > 2 else "/tmp/fotos_corto.png"
     corto = json.load(open(ruta))
+    if corto.get("genero") == "terror" and "sets" not in corto:  # como lo entrega la IA: el código le pone lugares y cámara
+        from story import terror
+        corto.update(terror.armar(corto, corto))
     escenas = modelos(corto)
     fotos = []
     with sync_playwright() as p:
@@ -65,7 +69,7 @@ def main():
             pag = nav.new_page(viewport={"width": 608, "height": 1080})
             pag.on("console", lambda msg: print("  js:", msg.text) if msg.type in ("error", "warning") else None)
             pag.on("pageerror", lambda err: print("  ERROR js:", err))
-            pag.goto(tres._url())
+            pag.goto(tres._url("tres/mundo.html") if m.get("mundo") else tres._url())
             pag.wait_for_function("window.listo === true", timeout=30000)
             pag.evaluate("([d, w, h]) => window.preparar(d, w, h)", [m, 608, 1080])
             datos = pag.evaluate("u => window.cuadro(u)", 0.5)

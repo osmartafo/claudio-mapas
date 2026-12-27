@@ -121,7 +121,7 @@ class Comandos(BaseBot):
         with mock.patch.object(charla, "responder", return_value=("Van", None, ideas)):
             correr(bot.texto_libre(u, ctx))
         botones = u.message.enviados[-1][2]["reply_markup"].inline_keyboard
-        self.assertEqual(len(botones), 9)
+        self.assertEqual(len(botones), 10)  # 8 ideas, más ideas y menú
         self.assertEqual(set(ajustes.ideas_dadas()), set(ideas))
 
     def test_ideas_del_banco_si_la_ia_falla(self):

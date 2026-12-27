@@ -73,11 +73,11 @@ PALETAS = {
 
 # ---------------- estilos gráficos ----------------
 GRAFICOS = {
-    "clasico":   {"nombre": "Clásico",    "subtitulo": "color",  "mayusculas": False, "linea": 1.0, "grano": 0.07, "titulo": "centro",    "tarjeta": "cuadricula"},
-    "caja":      {"nombre": "Caja",       "subtitulo": "caja",   "mayusculas": True,  "linea": 1.3, "grano": 0.05, "titulo": "centro",    "tarjeta": "puntos"},
-    "editorial": {"nombre": "Editorial",  "subtitulo": "color",  "mayusculas": False, "linea": 0.8, "grano": 0.09, "titulo": "izquierda", "tarjeta": "lisa"},
-    "impacto":   {"nombre": "Impacto",    "subtitulo": "caja",   "mayusculas": True,  "linea": 1.6, "grano": 0.04, "titulo": "izquierda", "tarjeta": "cuadricula"},
-    "subrayado": {"nombre": "Subrayado",  "subtitulo": "linea",  "mayusculas": False, "linea": 1.1, "grano": 0.06, "titulo": "centro",    "tarjeta": "puntos"},
+    "clasico":   {"nombre": "Clásico",    "subtitulo": "color",  "mayusculas": False, "linea": 1.0, "grano": 0.0, "titulo": "centro",    "tarjeta": "cuadricula"},
+    "caja":      {"nombre": "Caja",       "subtitulo": "caja",   "mayusculas": True,  "linea": 1.3, "grano": 0.0, "titulo": "centro",    "tarjeta": "puntos"},
+    "editorial": {"nombre": "Editorial",  "subtitulo": "color",  "mayusculas": False, "linea": 0.8, "grano": 0.0, "titulo": "izquierda", "tarjeta": "lisa"},
+    "impacto":   {"nombre": "Impacto",    "subtitulo": "caja",   "mayusculas": True,  "linea": 1.6, "grano": 0.0, "titulo": "izquierda", "tarjeta": "cuadricula"},
+    "subrayado": {"nombre": "Subrayado",  "subtitulo": "linea",  "mayusculas": False, "linea": 1.1, "grano": 0.0, "titulo": "centro",    "tarjeta": "puntos"},
 }
 
 

@@ -21,7 +21,7 @@ function cabeza(o, piel) {
   const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10), piel); nariz.scale.set(0.8, 1.25, 1.1); nariz.position.set(0, -0.022, 0.119); g.add(nariz);
   for (const s of [-1, 1]) { const or = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), piel); or.scale.set(0.45, 1.1, 0.75); or.position.set(s * 0.105, -0.012, -0.004); g.add(or); }
   // ojos: párpado que baja, iris oscuro y un brillo que los vuelve vivos
-  const blanco = mat('#EFE9E4', { rim: 0 }), iris = mat('#2A1B14', { rim: 0 }), pelo = mat(o.pelo, { rim: 0.25 }), brillo = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const blanco = mat(o.raro ? '#B9BDB8' : '#EFE9E4', { rim: 0 }), iris = mat(o.raro ? '#0A0808' : '#2A1B14', { rim: 0 }), pelo = mat(o.pelo, { rim: 0.25 }), brillo = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const ojos = [];
   for (const s of [-1, 1]) {
     const e = new THREE.Group(); e.position.set(s * 0.043, 0.012, 0.0985); e.rotation.y = s * 0.33;
@@ -32,6 +32,7 @@ function cabeza(o, piel) {
     const pest = new THREE.Mesh(new THREE.TorusGeometry(0.0212, 0.0021, 6, 16, PI), mat('#1A100C', { rim: 0 })); pest.scale.set(1.08, 0.5, 1); pest.position.z = 0.0085;
     const tapa = new THREE.Group(); tapa.add(parpado, pest);
     const ceja = new THREE.Mesh(new THREE.CapsuleGeometry(0.0042, 0.028, 4, 8), pelo); ceja.rotation.z = PI / 2 - s * 0.12; ceja.position.set(0, 0.036, 0.004);
+    if (o.raro) { const h = new THREE.Mesh(new THREE.SphereGeometry(0.021, 18, 14), mat('#' + new THREE.Color(o.piel).multiplyScalar(0.34).getHexString(), { rim: 0 })); h.scale.set(1.42, 1.32, 0.36); h.position.set(0, -0.002, -0.0015); e.add(h); }
     e.add(b, ir, tapa, ceja); g.add(e); ojos.push({ ir, tapa, ceja, pest, s });
   }
   const labio = mat(o.hombre ? '#8C5348' : '#A8483F', { rim: 0 });
@@ -126,11 +127,11 @@ export function crearPersona(o) {
     });
     // cara: parpadeo irregular, cejas y boca según el ánimo, y la boca se mueve al hablar
     const an = ex.animo ?? 0, blk = [0, 1, 2].some(k => { const c = Math.floor(t / 2.7) + k - 1, m = (c + azar(c + semilla * 9)) * 2.7; return Math.abs(t - m) < 0.07; });
-    const cierre = Math.max(blk ? 1 : 0, ex.ojos ?? 0, an < 0 ? 0.32 * -an : 0.14);
-    for (const j of cab.ojos) { j.tapa.rotation.x = entre(-0.95, 0.62, cierre); j.ir.position.set(0.006 * (ex.mira?.[0] ?? 0) + 0.0018 * Math.sin(t * 0.8), 0.005 * (ex.mira?.[1] ?? 0) - (an < 0 ? 0.002 : 0), 0); j.ceja.rotation.z = PI / 2 - j.s * (ex.enojo ? -0.42 * ex.enojo : an < 0 ? 0.04 - 0.42 * an : 0.04 - 0.06 * an); j.ceja.position.y = 0.036 + (ex.enojo ? -0.005 * ex.enojo : 0.004 * Math.abs(an)); }
+    const mie = o.raro ? 0 : ex.miedo ?? 0, cierre = o.raro ? 0.10 : Math.max(blk ? 1 : 0, ex.ojos ?? 0, entre(an < 0 ? 0.32 * -an : 0.14, -0.08, mie));
+    for (const j of cab.ojos) { j.tapa.rotation.x = entre(-0.95, 0.62, cierre); j.ir.position.set(0.006 * (ex.mira?.[0] ?? 0) + 0.0018 * Math.sin(t * 0.8), 0.005 * (ex.mira?.[1] ?? 0) - (an < 0 ? 0.002 : 0), 0); j.ceja.rotation.z = PI / 2 - j.s * (ex.enojo ? -0.42 * ex.enojo : an < 0 ? 0.04 - 0.42 * an : 0.04 - 0.06 * an); j.ceja.position.y = 0.036 + (ex.enojo ? -0.005 * ex.enojo : 0.004 * Math.abs(an)) + 0.009 * mie; if (o.raro) { j.ceja.rotation.z = PI / 2 + j.s * 0.10; j.ceja.position.y = 0.031; } }
     const abre = ex.habla ? 0.25 + 0.75 * Math.abs(Math.sin(t * 9.1 + semilla) * Math.sin(t * 5.3)) : 0;
     cab.boca.rotation.z = an >= 0 ? -PI * 0.86 : PI * 0.14; cab.boca.position.y = an >= 0 ? -0.047 : -0.083; cab.boca.scale.set(0.95 + 0.38 * Math.max(0, an), an >= 0 ? 0.25 + 0.72 * an : Math.max(0.22, -an * 0.62), 0.6); if (an >= 0) cab.boca.position.y += 0; else cab.boca.position.y += 0.012 * (1 + an);
-    cab.dentro.scale.y = 0.01 + abre * 0.75; cel.visible = !!ex.celular;
+    cab.dentro.scale.y = 0.01 + Math.max(abre * 0.75, 0.42 * mie); if (mie > 0.3) cab.boca.scale.set(0.8, 0.30, 0.6); cel.visible = !!ex.celular;
   }
   return { raiz, poner, cel, cabeza: giraCab, o };
 }
@@ -153,6 +154,11 @@ export const POSES = {
   reclama: { tx: 0.12, nx: -0.04, bI: -0.62, cI: 0.95, byI: 0.25, bD: -0.78, cD: 0.90, byD: 0.20, bzI: 0.14, bzD: 0.18, pI: -0.12, rI: 0.05, pD: 0.12 },
   manos_cara: { gI: -0.35, gD: -0.35, tx: 0.30, nx: 0.38, bI: -1.22, bD: -1.22, byI: -0.42, byD: -0.42, cI: 1.95, cD: 1.95, bzI: -0.05, bzD: -0.05 },
   estira_mano: { tx: 0.10, bD: -1.12, cD: 0.18, bI: -0.05, cI: 0.2, pI: -0.16, rI: 0.06, pD: 0.14, nx: -0.02 },
+  // terror
+  tieso: { bzI: -0.02, bzD: -0.02, cI: 0.02, cD: 0.02, pzI: 0.0, pzD: 0.0, nx: 0.16, tx: 0.03 },
+  helado: { tx: -0.05, nx: -0.03, bI: -0.20, bD: -0.26, cI: 0.75, cD: 0.85, byI: -0.10, byD: -0.10, bzI: 0.06, bzD: 0.06, pD: 0.12, rD: 0.10, pzD: 0.04 },
+  oreja: { tx: 0.02, nx: 0.06, nz: -0.10, bD: -1.35, cD: 2.11, byD: -0.80, bzD: 0.75, gD: 0.98, mD: -0.47, bI: -0.10, cI: 0.35, pzI: 0.03, pzD: 0.05 },
+  trabaja: { gI: -0.7, gD: -0.7, tx: 0.14, nx: 0.22, bI: -0.50, bD: -0.55, cI: 1.10, cD: 1.05, byI: -0.18, byD: -0.12, pzI: 0.04, pzD: 0.05 },
   recargado: { tx: 0.30, nx: -0.12, ade: 0, bI: -0.92, bD: -0.92, cI: 0.55, cD: 0.55, byI: -0.10, byD: -0.10, pI: 0.10, pD: -0.05, rD: 0.15 },
 };
 export function mezcla(a, b, k) {

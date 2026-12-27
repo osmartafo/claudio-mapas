@@ -2,7 +2,7 @@
 
 Platica contigo por texto o nota de voz, te propone ideas como botones y produce los videos.
 """
-import asyncio, json, html, logging, os, secrets, time
+import asyncio, json, html, logging, os, re, secrets, time, unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -14,7 +14,7 @@ from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQu
 
 from .fabrica import hacer_video, modo_de, fallas_graves, _previa
 from . import generos
-from . import guionista, youtube, facebook, charla, ajustes, monitor, estilos, looks, tiktok, marca, salud, gasto
+from . import guionista, youtube, facebook, charla, ajustes, monitor, estilos, looks, tiktok, marca, salud, gasto, taller
 from .datos import guardar_json
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -128,7 +128,7 @@ TIPOS = {b: m for b, m in {B_CURIOSIDAD: "curiosidades", B_MAPA: "mapas", B_TERR
 NOMBRE_TIPO = {m: n for m, n in {"curiosidades": "🧩 Curiosidad 3D", "mapas": "🗺️ Historia con mapa", "terror": "👻 Corto de terror",
                                  "amor": "💘 Corto de amor"}.items() if not generos.apagado(m)}
 # menú principal: arriba qué tipo de video quieres, en medio ideas y piloto, abajo ajustes
-TECLADO = ReplyKeyboardMarkup([[B_CURIOSIDAD, B_MAPA], [b for b in (B_TERROR, B_AMOR) if b in TIPOS], [B_IDEAS, B_PILOTO], [B_ESTILO, B_FORMATO, B_ESTADO, B_AYUDA]], resize_keyboard=True,
+TECLADO = ReplyKeyboardMarkup([[B_CURIOSIDAD, B_MAPA], [b for b in (B_TERROR, B_AMOR) if b in TIPOS], [B_IDEAS, B_PILOTO], [B_ESTILO, B_FORMATO], [B_ESTADO, B_AYUDA]], resize_keyboard=True,
                               input_field_placeholder="Escríbeme o mándame un audio…")
 
 PASOS = ["Guion investigado y verificado", "Voz grabada", "Música original", "Mapas animados"]
@@ -189,29 +189,46 @@ def tarjeta_progreso(tema, paso, sub=0.0, horizontal=False):
             f"\n\n<code>{barra(total)}</code>\n⏱️ {seg // 60}:{seg % 60:02d}")
 
 
+def fila_menu(*antes):
+    return [*antes, Boton("🏠 Menú", callback_data="menu")]
+
+
+def botones_inicio():
+    tipos = [Boton(n, callback_data=f"tipo:{m}") for m, n in NOMBRE_TIPO.items()]
+    return Botones([*[tipos[i:i + 2] for i in range(0, len(tipos), 2)],
+                    [Boton("💡 Dame ideas", callback_data="mas"), Boton("✍️ Tengo un tema", callback_data="propio")],
+                    [Boton("🤖 Piloto automático", callback_data="pilmenu"), Boton("🎨 Estilo", callback_data="estsec:look")],
+                    [Boton("📐 Formato", callback_data="formato"), Boton("📊 Estado", callback_data="estado")]])
+
+
 def botones_ideas(ideas):
     filas = []
     for tema in ideas:
         filas.append([Boton(f"🎬 {tema}", callback_data=_nueva_idea(tema))])
     filas.append([Boton("🔄 Más ideas", callback_data="mas"), Boton("✍️ Mi propio tema", callback_data="propio")])
+    filas.append(fila_menu())
     return Botones(filas)
 
 
-def botones_video(n):
+def botones_video(n, vista=""):
+    """Debajo de cada video: publicar primero; lo demás en "Más opciones". Lo que ya se publicó sale con ✅.
+    vista "mas" abre las opciones y "otra" pide confirmar, porque otra versión se paga completa."""
+    if vista == "otra":
+        return Botones([[Boton("🔁 Sí, hacer otra (gasta créditos)", callback_data=f"otra:{n}")],
+                        [Boton("🎨 Mejor solo otro look, gratis", callback_data=f"look:{n}")], [Boton("⬅️ No, volver", callback_data=f"vid:mas:{n}")]])
+    if vista == "mas":
+        return Botones([[Boton("🎨 Otro look, gratis", callback_data=f"look:{n}"), Boton("🔁 Otra versión", callback_data=f"vid:otra:{n}")],
+                        [Boton("📋 Título y texto", callback_data=f"txt:{n}"), Boton("📝 Guion y auditoría", callback_data=f"aud:{n}")],
+                        [Boton("⬅️ Volver a publicar", callback_data=f"vid::{n}")]])
+    ya = publicados.get(hechos[n][0], {}) if n in hechos else {}
+    listas = [d for d in ("fb", "ig", "yt", "tt") if destino_listo(d)]
+    faltan = [d for d in listas if not ya.get(d)]
     filas = []
-    if facebook.configurado():
-        filas.append([Boton("🚀 Publicar en Facebook e Instagram", callback_data=f"meta:{n}")])
-        filas.append([Boton("📘 Solo Facebook", callback_data=f"fb:{n}"), Boton("📸 Solo Instagram", callback_data=f"ig:{n}")])
-    redes = []
-    if youtube.configurado():
-        redes.append(Boton("▶️ Subir a YouTube", callback_data=f"yt:{n}"))
-    if tiktok.configurado():
-        redes.append(Boton("🎵 Subir a TikTok", callback_data=f"tt:{n}"))
-    if redes:
-        filas.append(redes)
-    filas.append([Boton("📋 Texto para YouTube", callback_data=f"txt:{n}"), Boton("🔁 Otra versión", callback_data=f"otra:{n}")])
-    filas.append([Boton("🎨 Mismo video, otro look", callback_data=f"look:{n}"), Boton("📝 Guion y auditoría", callback_data=f"aud:{n}")])
-    filas.append([Boton("💡 Más ideas", callback_data="mas")])
+    if len(faltan) > 1:
+        filas.append([Boton("🚀 Publicar en todas" if len(faltan) == len(listas) else "🚀 Publicar en las que faltan", callback_data=f"todas:{n}")])
+    redes = [Boton(("✅ " if d not in faltan else "") + NOMBRES_DESTINO[d], callback_data=f"{d}:{n}") for d in listas]
+    filas += [redes[k:k + 2] for k in range(0, len(redes), 2)]
+    filas.append([Boton("⚙️ Más opciones", callback_data=f"vid:mas:{n}"), Boton("💡 Más ideas", callback_data="mas")])
     return Botones(filas)
 
 
@@ -279,8 +296,10 @@ def botones_estilo(chat, seccion="look", video=None):
         filas.append(list(par))
     if video is None:
         pestanas = [("🧩 Tipo", "tipo"), ("🖼️ Look", "look"), ("🧠 Narrador", "narrador"), ("🎙️ Voz", "voz")]
-        filas.append([Boton(("• " if seccion == k else "") + t, callback_data=f"estsec:{k}") for t, k in pestanas])
-        filas.append([Boton("👀 Ver cómo se ve cada look", callback_data="muestras")])
+        # las pestañas van arriba, de dos en dos: en una sola fila el teléfono les corta el nombre
+        tabs = [Boton(("👉 " if seccion == k else "") + t, callback_data=f"estsec:{k}") for t, k in pestanas]
+        filas = [tabs[:2], tabs[2:]] + filas
+        filas.append(fila_menu(Boton("👀 Ver los looks", callback_data="muestras")))
     return Botones(filas)
 
 
@@ -304,6 +323,57 @@ def destino_listo(d):
     return {"fb": facebook.configurado, "ig": facebook.configurado, "yt": youtube.configurado, "tt": tiktok.configurado}[d]()
 
 
+def secciones_piloto(p=None):
+    """Los tipos de video que el piloto puede hacer. Si no has escogido, todos los que estén prendidos."""
+    elegidas = (p or ajustes.piloto()).get("secciones")
+    prendidos = [m for m in NOMBRE_TIPO if not generos.apagado(m)]
+    return [m for m in prendidos if not elegidas or m in elegidas] or prendidos
+
+
+_PALABRA_SECCION = {"curiosidades": r"curiosidad(?:es)?|datos curiosos", "mapas": r"mapas?|historias?(?! de (?:amor|terror|miedo))|geografia",
+                    "terror": r"terror|miedo|horror", "amor": r"amor|romanticos?|romance"}
+_HABLA_PILOTO = re.compile(r"\b(?:piloto|automatic[oa]s?|(?:en |modo |el )auto\b(?! (?:electrico|rojo|nuevo|usado|viejo))|auto (?:de|con|sin|solo|nada|nomas|puro))\b")
+_QUITA = re.compile(r"\b(?:sin|quita(?:le|r)?|ya no|no (?:quiero|hagas|pongas|metas|incluyas)|nada de|menos|excepto)\b")
+_AGREGA = re.compile(r"\b(?:agrega(?:le|r)?|tambien|incluye|suma(?:le)?|anade|prende(?:le)?|regresa)\b")
+_SOLO = re.compile(r"\b(?:solo|solamente|nada mas|nomas|puros?|puras?|unicamente)\b")
+
+
+def leer_secciones(texto, tiene):
+    """Lo que pides por escrito para el piloto ("ahorita solo quiero auto de mapas o de amor"). Regresa la lista nueva, o None si
+    el mensaje no va de eso. Son reglas fijas: no gasta créditos."""
+    t = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+    if len(t) > 140 or not _HABLA_PILOTO.search(t):
+        return None
+    if re.search(r"\bde tod[oa]s?\b|\btod[oa]s las secciones\b|\btodo tipo\b", t) and not _QUITA.search(t):
+        return list(NOMBRE_TIPO)
+    pon, quita, modo = set(), set(), "pon"
+    marcas = [(m.start(), "quita") for m in _QUITA.finditer(t)] + [(m.start(), "pon") for r in (_AGREGA, _SOLO) for m in r.finditer(t)] + \
+             [(m.start(), s) for s, r in _PALABRA_SECCION.items() if s in NOMBRE_TIPO for m in re.finditer(rf"\b(?:{r})\b", t)]
+    for _, que in sorted(marcas):
+        if que in ("pon", "quita"):
+            modo = que
+        else:
+            (pon if modo == "pon" else quita).add(que)
+    if not pon and not quita:
+        return None
+    base = set(tiene) if (_AGREGA.search(t) and not _SOLO.search(t)) or not pon else set()
+    return [m for m in NOMBRE_TIPO if m in (base | pon) - quita]
+
+
+async def pide_secciones(update, texto):
+    """Si el mensaje cambia las secciones del piloto, lo hace, enseña cómo quedó y regresa True."""
+    van = leer_secciones(texto, secciones_piloto())
+    if van is None:
+        return False
+    if not van:
+        aviso = "Así el piloto se queda sin ninguna sección y no cambié nada. Si quieres que pare, toca ⏸️ Apagar."
+    else:
+        p = ajustes.fijar_piloto(secciones=van, chat=update.effective_chat.id)
+        aviso = "Va. El piloto ahora solo hace " + " y ".join(NOMBRE_TIPO[m] for m in van) + "." + ("" if p["activo"] else " Está apagado: enciéndelo abajo.")
+    await update.effective_message.reply_text(f"{aviso}\n\n{texto_piloto()}", parse_mode=ParseMode.HTML, reply_markup=botones_piloto())
+    return True
+
+
 def texto_piloto():
     p = ajustes.piloto()
     horas = ", ".join(f"{m // 60}:{m % 60:02d}" for m in ajustes.horario(p["por_dia"]))
@@ -311,26 +381,35 @@ def texto_piloto():
     yt = "público" if p["yt_publico"] else "privado"
     return ("<b>🤖 Piloto automático</b>\n\n"
             f"{'🟢 <b>Encendido</b>' if p['activo'] else '⚪ <b>Apagado</b>'}\n\n"
-            f"🎬 Videos al día  <b>{p['por_dia']}</b>\n🕒 Horas de México  <b>{horas}</b>\n🚀 Publica en  {dest}\n"
+            f"🎬 Videos al día  <b>{p['por_dia']}</b>\n🕒 Horas de México  <b>{horas}</b>\n🎞️ Secciones  {', '.join(NOMBRE_TIPO[m] for m in secciones_piloto(p))}\n🚀 Publica en  {dest}\n"
             f"▶️ YouTube en <b>{yt}</b>\n"
             f"👀 Tu visto bueno  <b>{'te lo pido antes de publicar' if p['visto_bueno'] else 'no hace falta, publico solo'}</b>\n\n"
-            "<i>Yo elijo el tema sin repetir, escribo, grabo y animo. Te mando aquí cada video con sus ligas. "
+            "<i>Yo elijo el tema sin repetir, solo de las secciones marcadas, y voy alternando. Uso primero los temas ya guardados, que no "
+            "cuestan, y tu Mac para lo que pueda escribir. Terror y amor son los más baratos: no pagan búsqueda en internet. Te mando aquí cada video con sus ligas. "
             "Cada video gasta créditos de Claude y ElevenLabs, como si lo pidieras tú. "
             f"YouTube deja subir máximo {YT_MAX_DIA} al día por esta vía; los demás van solo a las otras redes.</i>")
 
 
-def botones_piloto():
+def botones_piloto(vista=""):
+    """Panel corto: encender, secciones y tres submenús. vista "dia" es cuántos al día y "red" dónde publica."""
     p = ajustes.piloto()
-    d = p["destinos"]
+    d, volver = p["destinos"], [Boton("⬅️ Volver", callback_data="pil:v:")]
+    if vista == "dia":
+        n_dia = [Boton(("✅ " if p["por_dia"] == n else "") + str(n), callback_data=f"pil:n:{n}") for n in ajustes.OPCIONES_POR_DIA]
+        return Botones([n_dia[i:i + 4] for i in range(0, len(n_dia), 4)] + [volver])
+    if vista == "red":
+        redes = [Boton(("✅ " if d.get(k) else "⬜ ") + NOMBRES_DESTINO[k], callback_data=f"pil:d:{k}") for k in ("fb", "ig", "yt", "tt")]
+        return Botones([redes[:2], redes[2:],
+                        [Boton("▶️ Pedir YouTube público" if not p["yt_publico"] else "▶️ Dejar YouTube en privado", callback_data="pil:ytpub")], volver])
+    van = secciones_piloto(p)
+    secc = [Boton(("✅ " if m in van else "⬜ ") + n, callback_data=f"pil:s:{m}") for m, n in NOMBRE_TIPO.items()]
     return Botones([
-        [Boton("⏸️ Apagar" if p["activo"] else "▶️ Encender", callback_data="pil:onoff")],
-        [Boton(("✅ " if p["por_dia"] == n else "") + f"{n}", callback_data=f"pil:n:{n}") for n in ajustes.OPCIONES_POR_DIA[:4]],
-        [Boton(("✅ " if p["por_dia"] == n else "") + f"{n} al día", callback_data=f"pil:n:{n}") for n in ajustes.OPCIONES_POR_DIA[4:]],
-        [Boton(("✅ " if d.get(k) else "⬜ ") + NOMBRES_DESTINO[k], callback_data=f"pil:d:{k}") for k in ("fb", "ig")],
-        [Boton(("✅ " if d.get(k) else "⬜ ") + NOMBRES_DESTINO[k], callback_data=f"pil:d:{k}") for k in ("yt", "tt")],
-        [Boton("▶️ Pedir YouTube público" if not p["yt_publico"] else "▶️ Dejar YouTube en privado", callback_data="pil:ytpub")],
-        [Boton("🚀 Publicar sin preguntarme" if p["visto_bueno"] else "👀 Pedirme visto bueno antes", callback_data="pil:vb")],
-        [Boton("🎬 Hacer uno ahorita", callback_data="pil:ya")],
+        [Boton("⏸️ Apagar" if p["activo"] else "▶️ Encender", callback_data="pil:onoff"), Boton("🎬 Hacer uno ahorita", callback_data="pil:ya")],
+        *[secc[i:i + 2] for i in range(0, len(secc), 2)],
+        *([[Boton("🎞️ Marcar todas", callback_data="pil:s:todas")]] if len(van) < len(NOMBRE_TIPO) else []),
+        [Boton(f"🕒 {p['por_dia']} al día", callback_data="pil:v:dia"), Boton(f"🚀 Redes ({sum(1 for k in NOMBRES_DESTINO if d.get(k))})", callback_data="pil:v:red")],
+        [Boton("👀 Visto bueno: sí" if p["visto_bueno"] else "👀 Visto bueno: no", callback_data="pil:vb")],
+        fila_menu(),
     ])
 
 
@@ -475,6 +554,10 @@ async def piloto_ciclo(app: Application):
                     _en_fondo(_turno_piloto(app, p["chat"], clave))
                 elif pendiente and time.time() >= pendiente.get("desde", 0):
                     ajustes.fijar_piloto(reintento=None)
+                    if pendiente.get("tema") and modo_de(pendiente["tema"]) not in secciones_piloto(p):
+                        ajustes.guardar_ideas_piloto([pendiente["tema"]])  # apagaste esa sección: se guarda para cuando la prendas
+                        await asyncio.sleep(60)
+                        continue
                     _en_fondo(_turno_piloto(app, p["chat"], tema=pendiente.get("tema"), intentos=pendiente.get("intentos", 0)))
         except Exception:
             logging.exception("piloto")
@@ -510,6 +593,36 @@ async def _turno_piloto(app, chat, clave=None, tema=None, intentos=0):
         ajustes.fijar_piloto(ultimo=dict(ajustes.piloto()["ultimo"], **{clave: "falló"}))
 
 
+def _tema_gratis(usados, van):
+    """Un tema que no cuesta, de la sección que lleva más tiempo sin salir."""
+    import random
+    from . import banco_temas
+    banco = {"curiosidades": banco_temas.CURIOSIDADES, "mapas": banco_temas.MAPAS, "terror": banco_temas.TERROR, "amor": banco_temas.AMOR}
+    recientes = [modo_de(t) for t in list(ajustes.temas_hechos())[-12:]]
+    for m in sorted(van, key=lambda m: recientes[::-1].index(m) if m in recientes else 99, reverse=True):
+        tema = ajustes.sacar_idea_piloto(usados, lambda i: modo_de(i) == m)
+        libres = [] if tema else [t for t in banco[m] if t not in usados]
+        if tema or libres:
+            return tema or random.choice(libres)
+    return None
+
+
+def _ideas_piloto(van):
+    """Ideas nuevas de esas secciones. Las piensa tu Mac si está conectada; si no, la IA de paga."""
+    pedido = pedido_ideas(secciones=van)
+    try:
+        ideas = (guionista._json_de(taller.escribir(charla.SISTEMA, pedido) or "") or {}).get("ideas")
+        if isinstance(ideas, list) and (ideas := [str(i).strip() for i in ideas if isinstance(i, str) and i.strip()]):
+            return ideas
+    except Exception:
+        logging.exception("piloto ideas con la Mac")
+    clave = f"piloto-{time.time()}"
+    try:
+        return charla.responder(clave, pedido)[2]
+    finally:
+        charla.historial.pop(clave, None)
+
+
 async def piloto_uno(app: Application, chat, tema=None, intentos=0):
     """Un video completo sin intervención: tema nuevo, producción y publicación. Con tema retoma uno que quedó a medias,
     reusando el guion y la voz que ya se pagaron. Regresa False si no se pudo hacer."""
@@ -518,30 +631,20 @@ async def piloto_uno(app: Application, chat, tema=None, intentos=0):
         return await _piloto_con_tema(app, chat, p, tema, intentos, retoma=True)
     hechos_antes = ajustes.temas_hechos()
     usados = set(hechos_antes) | set(ajustes.ideas_dadas())
-    # primero la reserva de ideas que ya se pagaron; solo si se acabó se le piden más a la IA (una llamada rinde varios días)
-    tema = ajustes.sacar_idea_piloto(usados)
-    while tema and generos.apagado(modo_de(tema)):  # ideas guardadas de un tipo apagado se saltan
-        tema = ajustes.sacar_idea_piloto(usados)
+    # de lo que no cuesta a lo que cuesta: ideas ya pagadas, luego el banco de temas y solo al final la IA (una llamada rinde varios días)
+    van = secciones_piloto(p)
+    tema = await asyncio.to_thread(_tema_gratis, usados, van)
     for _ in range(0 if tema else 2):
         try:
-            clave = f"piloto-{time.time()}"
-            _, _, ideas = await asyncio.to_thread(charla.responder, clave, pedido_ideas())
-            charla.historial.pop(clave, None)
+            ideas = await asyncio.to_thread(_ideas_piloto, van)
         except Exception:
             logging.exception("piloto ideas")
             ideas = []
-        nuevas = [i for i in ideas if i not in usados and not generos.apagado(modo_de(i))]
+        nuevas = [i for i in ideas if i not in usados and modo_de(i) in van]
         if nuevas:
             tema = nuevas[0]
             ajustes.guardar_ideas_piloto(nuevas[1:])
             break
-    if not tema:  # reserva: nunca se queda sin video
-        import random
-        from . import banco_temas
-        libres = [t for t in banco_temas.CURIOSIDADES + banco_temas.MAPAS if t not in usados]
-        if libres:
-            curios = [t for t in libres if t in banco_temas.CURIOSIDADES]
-            tema = random.choice(curios if curios and random.random() < 0.7 else libres)
     if not tema:
         await app.bot.send_message(chat, "🤖 El piloto no encontró un tema nuevo esta vez. Lo intento en la siguiente hora programada.")
         return None
@@ -561,12 +664,13 @@ async def _piloto_con_tema(app, chat, p, tema, intentos=0, retoma=False):
 
 
 async def _piloto_producir(app, chat, p, tema, aviso, intentos=0, retoma=False):
+    estilo = dict(ajustes.estilo(chat) or {}, modo=modo_de(tema))  # un tipo fijo en 🎨 Estilo no cambia la sección que tocaba
     async with cola:
         estado["ahora"], estado["inicio"] = tema, time.time()
         monitor.estado_bot["ahora"] = tema
         try:
             try:
-                video, texto = await hacer_con_limite(tema, False, lambda *a: None, not retoma, ajustes.estilo(chat))
+                video, texto = await hacer_con_limite(tema, False, lambda *a: None, not retoma, estilo)
             except VideoTrabado:
                 raise  # el hilo trabado sigue vivo: otro intento correría junto a él
             except Exception:
@@ -575,7 +679,7 @@ async def _piloto_producir(app, chat, p, tema, aviso, intentos=0, retoma=False):
                 if not _previa(tema):
                     raise
                 logging.exception("piloto video, reintento")
-                video, texto = await hacer_con_limite(tema, False, lambda *a: None, False, ajustes.estilo(chat))
+                video, texto = await hacer_con_limite(tema, False, lambda *a: None, False, estilo)
         except Exception as err:
             logging.exception("piloto video")
             # una vez más, más tarde y con lo ya pagado: muchos fallos son cortes de red o un servicio saturado
@@ -609,7 +713,7 @@ async def _piloto_producir(app, chat, p, tema, aviso, intentos=0, retoma=False):
         return
     if ajustes.piloto()["visto_bueno"]:  # se lee otra vez: pudiste cambiarlo mientras se hacía el video
         envio = await asyncio.to_thread(copia_telegram, video)
-        teclado = [[Boton("✅ Publicar en mis redes", callback_data=f"apr:{n}")]] + [list(f) for f in botones_video(n).inline_keyboard]
+        teclado = [[Boton("👍 Está bien, publícalo", callback_data=f"apr:{n}")]] + [list(f) for f in botones_video(n).inline_keyboard]
         with open(envio, "rb") as f:
             await app.bot.send_video(chat, f, caption=f"🤖 👀 <b>{e(texto.partition(chr(10))[0])}</b>\n\nEspera tu visto bueno. No lo he publicado.",
                                      parse_mode=ParseMode.HTML, supports_streaming=True, reply_markup=Botones(teclado),
@@ -677,16 +781,12 @@ async def inicio(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
              "🎨 Eliges look, narrador y voz con botones\n"
              "🤖 Con el piloto automático hago y publico videos solo\n\n"
              f"Tu número de usuario es <code>{update.effective_user.id}</code>")
-    menu = Botones([[Boton("🧩 Curiosidad", callback_data="tipo:curiosidades"), Boton("🗺️ Mapa", callback_data="tipo:mapas")],
-                    [Boton("👻 Terror", callback_data="tipo:terror")] + ([] if generos.apagado("amor") else [Boton("💘 Amor", callback_data="tipo:amor")]),
-                    [Boton("💡 Dame ideas", callback_data="mas"), Boton("✍️ Tengo un tema", callback_data="propio")],
-                    [Boton("🎨 Estilo y narrador", callback_data="estsec:look"), Boton("🤖 Piloto automático", callback_data="pilmenu")]])
     try:
         with open(BANNER, "rb") as f:
             await update.message.reply_photo(f, caption=texto, parse_mode=ParseMode.HTML, reply_markup=TECLADO)
     except FileNotFoundError:
         await update.message.reply_text(texto, parse_mode=ParseMode.HTML, reply_markup=TECLADO)
-    await update.message.reply_text("¿Por dónde empezamos?", reply_markup=menu)
+    await update.message.reply_text("¿Por dónde empezamos?", reply_markup=botones_inicio())
 
 
 async def ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -701,9 +801,9 @@ async def ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "💡 <b>Ideas.</b> Toca una y empiezo el video\n"
         "📐 <b>Formato.</b> Vertical para Shorts y Reels, horizontal para YouTube normal\n"
         "🎨 <b>Estilo.</b> Elige tipo, look, forma de narrar y voz, o déjalo en automático\n"
-        "🤖 <b>Piloto automático.</b> Hago y publico videos solo, a las horas que elijas\n"
+        "🤖 <b>Piloto automático.</b> Hago y publico videos solo, a las horas que elijas. Marca qué secciones hace, o escríbeme \"solo quiero auto de mapas y amor\"\n"
         "🩺 <b>/salud</b> revisa Claude, voces, redes, disco y dibujo; arregla lo que puede y te dice los pasos de lo demás\n"
-        "🚀 <b>Redes.</b> Al terminar cada video aparece el botón para publicarlo en Facebook e Instagram\n\n"
+        "🚀 <b>Redes.</b> Al terminar cada video salen los botones para publicarlo; los que ya están publicados llevan ✅\n\n"
         "Cada video tarda desde unos minutos hasta más de media hora; los mapas en relieve son los más tardados. "
         "Mientras, puedes seguir platicando conmigo.",
         parse_mode=ParseMode.HTML, reply_markup=TECLADO)
@@ -723,7 +823,7 @@ async def ver_estado(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     fb = "conectados ✅" if facebook.configurado() else "sin conectar"
     await update.effective_message.reply_text(
         f"<b>📊 Estado</b>\n\n{ahora}{fila}\n📐 Formato {fmt}\n📘 Facebook e Instagram {fb}\n🎞️ Videos hechos {contador['video']}\n{texto_gasto()}",
-        parse_mode=ParseMode.HTML, reply_markup=Botones([[Boton("🩺 Revisar salud de todo", callback_data="sal:ver")]]))
+        parse_mode=ParseMode.HTML, reply_markup=Botones([[Boton("🩺 Revisar salud", callback_data="sal:ver"), Boton("🤖 Piloto", callback_data="pilmenu")], fila_menu()]))
 
 
 # ---------------- salud ----------------
@@ -752,6 +852,7 @@ def tarjeta_salud(resultados, arreglos=(), completa=False):
     filas = [[Boton(salud.BOTON[r["reparar"]], callback_data=f"sal:rep:{r['reparar']}")] for r in resultados
              if r["reparar"] and r["estado"] != "ok"]
     filas.append([Boton("🔄 Revisar otra vez", callback_data="sal:ver")] + ([] if completa else [Boton("🔬 Revisión completa", callback_data="sal:todo")]))
+    filas.append(fila_menu())
     return texto, Botones(filas)
 
 
@@ -808,7 +909,7 @@ async def elegir_formato(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
         "<b>📐 ¿En qué formato hago los videos?</b>", parse_mode=ParseMode.HTML,
         reply_markup=Botones([[Boton(f"{v}📱 Vertical 9:16  Shorts y Reels", callback_data="fmt:vertical")],
-                              [Boton(f"{h}🖥️ Horizontal 16:9  YouTube", callback_data="fmt:horizontal")]]))
+                              [Boton(f"{h}🖥️ Horizontal 16:9  YouTube", callback_data="fmt:horizontal")], fila_menu()]))
 
 
 async def pedir_tema(update: Update):
@@ -826,11 +927,17 @@ CATEGORIAS = ["cocina y utensilios", "baño y regadera", "coches y bicicletas", 
               "inventos antiguos", "costumbres de otros países", "historia con mapas", "geografía rara"]
 
 
-def pedido_ideas(extra=""):
+def pedido_ideas(extra="", secciones=None):
     """Arma la petición de ideas con categorías al azar y la lista de lo ya propuesto, para que nunca se repitan."""
     import random
     cats = random.sample(CATEGORIAS, 5)
     vistas = (ajustes.ideas_dadas() + ajustes.temas_hechos())[-120:]
+    if secciones:  # el piloto pide solo lo que va a usar
+        como = {"curiosidades": f"curiosidades sobre {', '.join(cats)}", "mapas": "historia o geografía con mapa, que empiecen con '¿Por qué' y nombren un país",
+                "terror": "cortos de terror que empiecen con 'Corto de terror: ' (alguien escondió algo que le hizo a otra persona, y anoche le tocó pagarlo)",
+                "amor": "cortos de amor que empiecen con 'Corto de amor: ' (una confesión que da pena: celos, dinero, una mentira, no haber estado)"}
+        return (f"Dame {max(8, 3 * len(secciones))} ideas nuevas repartidas por igual SOLO entre: {'; '.join(como[s] for s in secciones)}. "
+                "Nada de otros tipos. Prohibido repetir o parafrasear cualquiera de estas, ya se usaron: " + "; ".join(vistas))
     return (f"Dame 8 ideas nuevas{(' ' + extra) if extra else ''}. Esta vez inspírate sobre todo en estos temas: {', '.join(cats)}. "
             "Unas 5 de curiosidades, 1 de historia o geografía con mapa, 1 corto de terror que empiece con 'Corto de terror: ' "
             "(alguien escondió algo que le hizo a otra persona, y anoche le tocó pagarlo)"
@@ -866,7 +973,8 @@ async def menu_tipo(update: Update, ctx: ContextTypes.DEFAULT_TYPE, modo: str):
     filas = []
     for tema in ideas:
         filas.append([Boton(f"🎬 {tema.split(': ', 1)[-1]}", callback_data=_nueva_idea(tema))])
-    filas.append([Boton("🎲 Sorpréndeme", callback_data=_nueva_idea(random.choice(libres)))])
+    filas.append([Boton("🎲 Sorpréndeme", callback_data=_nueva_idea(random.choice(libres))), Boton("🔄 Ver otras", callback_data=f"tipo:{modo}")])
+    filas.append(fila_menu())
     detalle = {
         "curiosidades": "Objetos 3D reales con luz de cine y letras grandes arriba.",
         "mapas": "Mapas en relieve, zonas que se iluminan y narrador.",
@@ -947,6 +1055,8 @@ async def texto_libre(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await menu_estilo(update, ctx)
         return
     pendiente = _olvidar_pendiente(ctx)
+    if t != B_PILOTO and await pide_secciones(update, t):
+        return
     if pendiente and t not in (B_IDEAS, B_NUEVO, B_FORMATO, B_ESTILO, B_PILOTO, B_ESTADO, B_AYUDA) and len(t) > 3 \
             and not tiktok.parece_respuesta(t) and not youtube.parece_respuesta(t) and pendiente in NOMBRE_TIPO:
         # no se paga un video por cualquier texto: se pide confirmar con un botón
@@ -1005,7 +1115,8 @@ async def voz(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text("🎙️ No alcancé a oír nada, ¿me lo repites?")
             return
         await update.message.reply_text(f"🎙️ <i>{e(texto)}</i>", parse_mode=ParseMode.HTML)
-        await platicar(update, ctx, texto)
+        if not await pide_secciones(update, texto):
+            await platicar(update, ctx, texto)
     except Exception as err:
         logging.exception("voz")
         await update.message.reply_text(explica(err), parse_mode=ParseMode.HTML)
@@ -1174,11 +1285,28 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif accion == "propio":
         await q.answer()
         await pedir_tema(update)
+    elif accion == "menu":
+        await q.answer()
+        await q.message.reply_text("<b>🏠 Menú</b>", parse_mode=ParseMode.HTML, reply_markup=botones_inicio())
+    elif accion == "estado":
+        await q.answer()
+        await ver_estado(update, ctx)
+    elif accion == "formato":
+        await q.answer()
+        await elegir_formato(update, ctx)
+    elif accion == "vid":
+        vista, _, n = valor.partition(":")
+        await q.answer()
+        filas = botones_video(int(n), vista)
+        try:
+            await q.edit_message_reply_markup(reply_markup=filas)
+        except BadRequest:
+            pass
     elif accion == "fmt":
         formato[chat] = valor
         await q.answer("Listo")
         nombre = "📱 Vertical 9:16" if valor == "vertical" else "🖥️ Horizontal 16:9"
-        await q.edit_message_text(f"📐 Los siguientes videos salen en <b>{nombre}</b>", parse_mode=ParseMode.HTML)
+        await q.edit_message_text(f"📐 Los siguientes videos salen en <b>{nombre}</b>", parse_mode=ParseMode.HTML, reply_markup=Botones([fila_menu(Boton("📐 Cambiar", callback_data="formato"))]))
     elif accion == "aud":
         await q.answer()
         n = int(valor)
@@ -1235,6 +1363,7 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     elif accion == "pil":
         p = ajustes.piloto()
         partes = valor.split(":")
+        vista = "red" if partes[0] in ("d", "ytpub") else ""  # al marcar redes no te saca del submenú
         if partes[0] == "onoff":
             p = ajustes.fijar_piloto(activo=not p["activo"], chat=chat)
             await q.answer("🟢 Piloto encendido" if p["activo"] else "⚪ Piloto apagado")
@@ -1243,6 +1372,18 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await q.answer("Listo")
         elif partes[0] == "d":
             ajustes.fijar_piloto(destinos=dict(p["destinos"], **{partes[1]: not p["destinos"].get(partes[1])}), chat=chat)
+            await q.answer("Listo")
+        elif partes[0] == "v":
+            vista = partes[1]
+            await q.answer()
+        elif partes[0] == "s":
+            van = list(NOMBRE_TIPO) if partes[1] == "todas" else secciones_piloto(p)
+            if partes[1] in NOMBRE_TIPO:
+                van = [m for m in NOMBRE_TIPO if (m in van) != (m == partes[1])]
+            if not van:
+                await q.answer("Deja al menos una sección, o apaga el piloto")
+                return
+            ajustes.fijar_piloto(secciones=van, chat=chat)
             await q.answer("Listo")
         elif partes[0] == "ytpub":
             ajustes.fijar_piloto(yt_publico=not p["yt_publico"], chat=chat)
@@ -1266,7 +1407,7 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             _en_fondo(uno())
             return
         try:
-            await q.edit_message_text(texto_piloto(), parse_mode=ParseMode.HTML, reply_markup=botones_piloto())
+            await q.edit_message_text(texto_piloto(), parse_mode=ParseMode.HTML, reply_markup=botones_piloto(vista))
         except Exception:
             pass
     elif accion == "sal":
@@ -1329,7 +1470,7 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await aviso.edit_text(f"❌ ▶️ YouTube\n<code>{e(limpio(err)[:300])}</code>", parse_mode=ParseMode.HTML)
         finally:
             _subiendo.discard((video, "yt"))
-    elif accion in ("fb", "ig", "meta", "tt", "apr"):  # apr: el visto bueno del piloto, a todas tus redes
+    elif accion in ("fb", "ig", "meta", "tt", "apr", "todas"):  # apr: el visto bueno del piloto, a todas tus redes
         await q.answer("🚀 Publicando…")
         n = int(valor)
         if n not in hechos:
@@ -1337,7 +1478,10 @@ async def botones(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         video, texto, _, horizontal = hechos[n]
         p = ajustes.piloto()
-        destinos = destinos_piloto(p) if accion == "apr" else {"fb": ["fb"], "ig": ["ig"], "meta": ["fb", "ig"], "tt": ["tt"]}[accion]
+        destinos = destinos_piloto(p) if accion == "apr" else {"fb": ["fb"], "ig": ["ig"], "meta": ["fb", "ig"], "tt": ["tt"]}.get(accion, [])
+        if accion == "todas":  # las conectadas donde este video todavía no está
+            destinos = [d for d in ("fb", "ig", "yt", "tt") if destino_listo(d) and not publicados.get(video, {}).get(d)
+                        and not (d == "yt" and ajustes.visto_hoy("yt", dia_youtube()) >= YT_MAX_DIA)]
         if not destinos:
             await q.message.reply_text("No hay ninguna red encendida y conectada. Revísalo en 🤖 Piloto automático.")
             return

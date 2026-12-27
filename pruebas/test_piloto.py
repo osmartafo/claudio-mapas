@@ -20,6 +20,54 @@ def reloj(hora, minuto):
     return Fijo
 
 
+class Secciones(Base):
+    TODAS = ["curiosidades", "mapas", "terror", "amor"]
+
+    def test_se_piden_escribiendo(self):
+        for texto, espera in (("ahorita solo quiero auto de mapas o de amor", ["mapas", "amor"]), ("ok ahorita solo quiero auto de mapas", ["mapas"]),
+                              ("piloto sin terror", ["curiosidades", "mapas", "amor"]), ("que el piloto ya no haga amor ni terror", ["curiosidades", "mapas"]),
+                              ("Piloto automático: solo cortos de amor, nada de terror", ["amor"]), ("pon el piloto de todo", self.TODAS),
+                              ("en auto puro miedo", ["terror"]), ("piloto de historias de amor", ["amor"])):
+            self.assertEqual(bot.leer_secciones(texto, self.TODAS), espera, texto)
+        self.assertEqual(bot.leer_secciones("agrégale terror al piloto", ["mapas"]), ["mapas", "terror"])
+
+    def test_lo_demas_no_cambia_nada(self):
+        for texto in ("la curiosidad del auto eléctrico", "Corto de terror: el taxi", "piloto", "🤖 Piloto automático", "cómo va el piloto",
+                      "historia de los mapas antiguos", "quiero un corto de amor"):
+            self.assertIsNone(bot.leer_secciones(texto, self.TODAS), texto)
+
+    def test_botones_del_video(self):
+        with mock.patch.object(bot, "destino_listo", side_effect=lambda d: d in ("fb", "ig", "yt")), \
+                mock.patch.dict(bot.hechos, {7: ("v7.mp4", "t", "tema", False)}), mock.patch.dict(bot.publicados, {"v7.mp4": {"yt": "liga"}}):
+            t = {b.callback_data: b.text for f in bot.botones_video(7).inline_keyboard for b in f}
+            otra = [b.callback_data for f in bot.botones_video(7, "mas").inline_keyboard for b in f]
+        self.assertTrue(t["yt:7"].startswith("✅"))
+        self.assertFalse(t["fb:7"].startswith("✅"))
+        self.assertIn("faltan", t["todas:7"])
+        self.assertNotIn("tt:7", t)
+        self.assertNotIn("otra:7", otra, "otra versión se paga: primero pide confirmar")
+
+    def test_no_se_queda_sin_secciones(self):
+        ajustes.fijar_piloto(secciones=["mapas"])
+        q = mock.AsyncMock()
+        q.data = "pil:s:mapas"
+        u = mock.Mock(callback_query=q, effective_message=mock.AsyncMock())
+        u.effective_chat.id = u.effective_user.id = 111
+        with mock.patch.object(bot, "autorizado", return_value=True):
+            correr(bot.botones(u, mock.Mock(chat_data={})))
+            self.assertEqual(ajustes.piloto()["secciones"], ["mapas"])
+            q.data = "pil:s:amor"
+            correr(bot.botones(u, mock.Mock(chat_data={})))
+        self.assertEqual(ajustes.piloto()["secciones"], ["mapas", "amor"])
+
+    def test_el_menu_las_muestra(self):
+        ajustes.fijar_piloto(secciones=["mapas"])
+        t = {b.text for f in bot.botones_piloto().inline_keyboard for b in f}
+        self.assertIn("✅ 🗺️ Historia con mapa", t)
+        self.assertIn("⬜ 💘 Corto de amor", t)
+        self.assertNotIn("Corto de amor", bot.texto_piloto())
+
+
 class Ciclo(Base):
     impide = None
 
@@ -118,6 +166,7 @@ class Uno(Base):
         return self.video, "Título\n\nDesc"
 
     def test_usa_la_reserva_sin_repetir_y_publica(self):
+        ajustes.fijar_piloto(secciones=["curiosidades"])
         ajustes.anotar_tema("Ya hecho")
         ajustes.guardar_ideas_piloto(["Ya hecho", "Esa ranura de tu llave no está de adorno"])
         with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, mock.patch.object(charla, "responder") as resp:
@@ -129,19 +178,44 @@ class Uno(Base):
         self.assertTrue(any(t == "video" for t, *_ in self.app.bot.enviados))
 
     def test_pide_ideas_y_guarda_las_sobrantes(self):
-        ideas = ["¿Por qué el pan se pone duro?", "¿Por qué bostezamos?", "Corto de amor: no se usa"]
+        ideas = ["¿Por qué el pan se pone duro?", "¿Por qué bostezamos?", "Corto de amor: una carta"]
         with mock.patch.object(bot.generos, "APAGADOS", {"amor"}), mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
-                mock.patch.object(charla, "responder", return_value=("ok", None, ideas)):
+                mock.patch.object(bot, "_tema_gratis", return_value=None), mock.patch.object(charla, "responder", return_value=("ok", None, ideas)):
             correr(bot.piloto_uno(self.app, 111))
         self.assertEqual(hv.call_args.args[0], ideas[0])
         self.assertEqual(ajustes.sacar_idea_piloto(set()), ideas[1])
         self.assertIsNone(ajustes.sacar_idea_piloto(set()), "las ideas de un tipo apagado no se guardan")
 
-    def test_si_la_ia_falla_usa_el_banco(self):
-        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, \
-                mock.patch.object(charla, "responder", side_effect=RuntimeError("sin red")), self.assertLogs(level="ERROR"):
+    def test_reconoce_las_ideas_de_amor(self):
+        self.assertEqual(bot.modo_de("Corto de amor: no se usa"), "amor")
+
+    def test_usa_el_banco_antes_de_pagar_ideas(self):
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, mock.patch.object(charla, "responder") as resp:
             correr(bot.piloto_uno(self.app, 111))
-        self.assertIn(hv.call_args.args[0], banco_temas.CURIOSIDADES + banco_temas.MAPAS)
+        resp.assert_not_called()
+        self.assertIn(hv.call_args.args[0], banco_temas.CURIOSIDADES + banco_temas.MAPAS + banco_temas.TERROR + banco_temas.AMOR)
+
+    def test_solo_hace_las_secciones_elegidas_y_alterna(self):
+        ajustes.fijar_piloto(secciones=["mapas", "amor"])
+        ajustes.fijar_estilo(111, "modo", "curiosidades") if hasattr(ajustes, "fijar_estilo") else None
+        ajustes.guardar_ideas_piloto(["Por qué los gatos ronronean", "Corto de terror: la escalera"])
+        with mock.patch.object(bot, "hacer_video", side_effect=self.hacer) as hv, mock.patch.object(charla, "responder") as resp:
+            for _ in range(4):
+                correr(bot.piloto_uno(self.app, 111))
+        modos = [bot.modo_de(c.args[0]) for c in hv.call_args_list]
+        self.assertEqual(sorted(modos), ["amor", "amor", "mapas", "mapas"])
+        self.assertNotEqual(modos[0], modos[1])
+        for c, m in zip(hv.call_args_list, modos):
+            self.assertIn({"modo": m}.items() <= c.args[4].items() if len(c.args) > 4 else True, (True,))
+        resp.assert_not_called()
+        self.assertEqual(ajustes.sacar_idea_piloto(set()), "Por qué los gatos ronronean", "lo de otras secciones se queda guardado")
+
+    def test_ideas_con_la_mac_no_usan_la_ia_de_paga(self):
+        with mock.patch.object(bot.taller, "escribir", return_value='{"respuesta": "va", "ideas": ["¿Por qué Perú tiene desierto?"]}') as t, \
+                mock.patch.object(charla, "responder") as resp:
+            self.assertEqual(bot._ideas_piloto(["mapas"]), ["¿Por qué Perú tiene desierto?"])
+        resp.assert_not_called()
+        self.assertNotIn("Corto de terror", t.call_args.args[1].split("Prohibido")[0])
 
     def test_respeta_el_cupo_diario_de_youtube(self):
         ajustes.guardar_ideas_piloto(["¿Por qué bostezamos?"])

@@ -7,13 +7,13 @@ Los cortos de amor se escriben en story/amor.py (una sola llamada).
 Tres pasos, igual que las curiosidades:
   1. premisa, personajes, escaleta y guion (líneas de narrador y diálogo)
   2. script doctor: audita con el método y reescribe
-  3. dirección: sets 3D, tomas, letreros de hora, pantallas de celular y tarjeta final
+  3. dirección: qué se ve en cada línea, escogido del menú de story/terror.py (lugares, acciones y objetos ya revisados)
 """
 import json, os, re, unicodedata
 
 import anthropic
 
-from . import actos
+from . import terror
 from .guionista import _llamar
 
 HISTORIA = """LO QUE HACE QUE SEA UNA HISTORIA Y NO UNA LISTA
@@ -35,7 +35,7 @@ ESTRUCTURA_TERROR = """ESTRUCTURA DE TERROR DE STORY (de 80 a 110 segundos, hist
   historia. Nunca reutilices frases de otros cortos ni de este prompt.
 - Contexto en dos frases: qué pasó con esa persona y qué mentira se contó desde entonces.
 - Lugar real de México y hora de madrugada que avanza (1:57, 2:00, 2:04 a.m.). Lo cotidiano vuelto amenaza:
-  un puesto de tacos, un cuarto con papel tapiz de flores, una tiendita, un microbús, la azotea, el zaguán.
+  un puesto de tacos, un cuarto, una tiendita, el pasillo de la vecindad, la calle con lluvia, la azotea.
 - Llega la anomalía con 2 o 3 DETALLES SENSORIALES que no cuadran (el pelo mojado, descalzo, un billete de 1985,
   una voz idéntica a la tuya). Esos detalles se plantan y se cosechan en el giro.
 - El protagonista tiene una oportunidad de decir la verdad y MIENTE otra vez. Por eso sube el miedo. Lo que regresa sabe lo que hizo.
@@ -74,9 +74,12 @@ Escribes un corto de GENERO a partir de la idea que te dan. Si la idea es vaga, 
 
 {dopamina}
 
+{se_ve}
+
 REGLAS DE ESCRITURA
 - De 140 a 200 palabras en total (el corto dura de 60 a 100 segundos).
 - Cada línea es lo que dice UNA voz. "quien" es "narrador" o el id de un personaje.
+- Cuando quien cuenta le habla en voz alta a alguien, "quien" es "yo" (es la misma persona que el narrador, con su misma voz).
 - En terror casi todo es narrador; los otros personajes dicen pocas líneas y cortas.
 - Números con letra. Sin acotaciones dentro del texto, salvo acotaciones de actuación en inglés entre corchetes
   que la voz sabe interpretar, máximo tres en todo el corto: [whispers], [sighs], [laughs softly], [nervous].
@@ -91,14 +94,13 @@ jóvenes usa mujer_joven y mujer_joven_b.
 Responde SOLO con JSON
 {{"titulo": "título corto que intrigue, máx 60 caracteres", "descripcion": "2 frases y 3 hashtags",
  "premisa": "personaje + acción + conflicto en una frase", "logline": "150 a 300 caracteres",
- "lugar": "lugar real de México en mayúsculas", "hora_inicio": "1:57 a.m. o vacío",
+ "lugar": "colonia o ciudad real de México, máx 18 letras", "hora_inicio": "1:57 a.m. o vacío",
  "personajes": [{{"id": "corto_sin_espacios", "nombre": "", "voz": "una de la lista", "quiere": "", "necesita": "", "aspecto": "edad, ropa, peinado en 6 palabras"}}],
  "narrador_voz": "narrador_suspenso o narradora_drama (solo terror)",
  "escaleta": ["gancho", "contexto", "anomalía", "decisión", "escalada", "revelación", "golpe final"],
  "plantar_cosechar": [["detalle plantado", "cómo se cosecha"]],
  "lineas": [{{"quien": "narrador", "texto": ""}}],
  "resaltar": ["6 a 10 palabras clave que irán en rojo en pantalla, tal cual aparecen en las líneas"],
- "objetos": ["8 a 15 objetos físicos que aparecen en la historia, en inglés y en singular (mirror, door, clock, chair)"],
  "cierre": {{"tipo": "encuesta", "pregunta": "¿Tú qué harías?", "opciones": ["", ""]}} o {{"tipo": "reflexion", "texto": ""}}}}
 """
 
@@ -126,91 +128,9 @@ Responde SOLO con JSON
 con las líneas ya reescritas (mismo formato y mismos ids de personaje).
 """
 
-PASO_DIRECCION = """Eres director de animación 3D de cortometrajes verticales. Recibes un corto de GENERO ya escrito, con sus líneas
-numeradas. Tu trabajo es armar los SETS (una sola vez) y las ESCENAS (un corte cada 2 a 4 segundos, de 18 a 30 escenas).
-
-EL MUNDO 3D (metros, y es hacia arriba, el piso en y=0, la cámara mira hacia -z)
-Formas especiales:
-- {{"id": "ana", "forma": "personaje", "pose": "de_pie|caminando|sentado|cabizbajo|brazos_cruzados|senalando|manos_cara|acostado",
-   "peinado": "corto|largo|chongo|gorra", "luz": "#hex (luz del pecho, en amor: azul #4D8BFF para el triste, naranja #FF9A4D para el cálido)",
-   "color_ropa": "#hex", "color_pelo": "#hex", "piel": "#hex (variada: clara, morena, oscura)", "vestido": true|false,
-   "expresion": "neutral|triste|herido|llora|miedo|sorpresa|enojo|sonrie|feliz|nervioso|serio", "cara": "ojos_brillo (solo la cosa rara del terror)",
-   "pos": [x,0,z], "rot": [0,grados,0]}}
-  Son personajes de caricatura dibujados a mano (cabeza grande, contorno grueso, cara expresiva): la expresión es lo que más
-  cuenta, elígela para cada set según lo que siente en ese momento.
-  Mide 1.7 m. De pie: pecho 1.3, cabeza 1.6. Sentado (pose sentado o cabizbajo): pecho 0.9, cabeza 1.25, y necesita una silla
-  o banca de 0.45 m de alto en la misma posición. El personaje mira hacia +z con rot 0.
-- {{"id": "cuarto", "forma": "cuarto", "tam": [ancho, alto, fondo], "color": "#hex pared", "papel": "flores|rayas|azulejo",
-   "piso": "#hex", "techo": true, "puerta": {{"pared": "fondo|izq|der", "x": 0.9, "luz_detras": "#hex opcional"}},
-   "ventana": {{"pared": "izq|der|fondo", "x": -0.6}}}}  Tres paredes y el lado +z abierto para la cámara.
-- {{"id": "vagon", "forma": "vagon", "tam": [2.7, 2.3, 9], "color": "#hex paredes", "acento": "#hex bancas (metro CDMX naranja #E07A2E)"}}
-  Vagón de metro o tren por dentro, a lo largo de z, con bancas a los lados (x = ±1.1, asiento a 0.44 m), tubos, lámparas y el
-  túnel pasando por las ventanas. Para sentar a alguien en la banca: personaje sentado en x ±1.0 mirando al centro (rot ±90),
-  con "asiento": 0.44; sin silla aparte.
-EL SET ES EL LUGAR DEL GUION: si la historia pasa en el metro usa "vagon"; en un cuarto, "cuarto" con muebles; en la calle,
-banquetas, postes y fachadas. Nunca un vacío oscuro con dos sillas. Ropa de colores medios (nunca negra) y que los dos
-personajes se distingan a primera vista (peinado, color de ropa, piel).
-  La hoja de la puerta se anima con el id "<id del cuarto>_puerta" y "girar": [0, 70, 0].
-- {{"id": "luces", "forma": "serie_luces", "puntos": [[-3,2.6,-3],[3,2.6,-3.5]], "colores": ["#FFD9A0","#FF8FB8","#9FD8FF"]}}
-- {{"id": "foco1", "forma": "foco", "pos": [x,y,z], "color": "#FFB870", "intensidad": 2.5, "sombra": true}}  luz práctica.
-- {{"id": "bokeh", "forma": "bokeh"}}  bolitas de luz desenfocadas al fondo, para noches de fiesta.
-Objetos reales: {{"id": "silla", "catalogo": "nombre EXACTO de la lista", "tamano": medida mayor en metros, "pos": [x,0,z], "rot": [0,g,0]}}
-Formas simples SOLO para arquitectura o utilería neutra (caja, cilindro, plano) con "color" y "material" (madera, metal, tela,
-vidrio, brillo, piedra). PROHIBIDO armar con formas simples personas, animales, comida o caras.
-
-SET
-"sets": {{"patio": {{"ambiente": "noche|terror|interior", "objetos": [...]}}}}  Usa 1 a 3 sets por corto.
-Ambientes: terror (luz fría violeta, niebla), noche (azul profundo con luces de fiesta), interior (cálido de casa).
-
-ESCENA
-{{"linea": número de la línea donde empieza la escena (1 a N, el de la lista numerada), "desde": "2 o 3 palabras EXACTAS de esa línea",
-  "set": "patio",
-  "plano": "general | dos | medio:ID | primer:ID | detalle:ID | hombro:ID_DE_ESPALDAS:ID_DE_FRENTE | pov:ID[:ID_AL_QUE_MIRA] | nuca:ID",
-  "ocultar": ["ids que no deben salir en esta toma"], "extra": [objetos solo de esta toma],
-  "animar": [{{"id": "", "t0": 0, "t1": 1, "girar": [0,40,0] | "mover": [x,y,z] | "mirar": [0,35,0] | "parpadeo": true | "apagar": true | "expresion": "llora"}}],
-  "actos": [{{"verbo": "suena", "id": "telefono", "t": 0.4}}],
-  "hora": "2:00 a.m. (solo terror, cuando avanza)", "golpe": true (solo en los sustos),
-  "pantalla": {{"tipo": "llamada", "nombre": "Tío Beto", "contador": true}} | {{"tipo": "chat", "nombre": "Mamá ❤",
-     "mensajes": [{{"de": "yo", "texto": ""}}, {{"de": "ella", "nota_voz": true}}]}} | {{"tipo": "bloqueo", "nombre": "Mamá ❤", "texto": "Nota de voz (0:03)"}},
-  "alerta": "texto corto de alerta (opcional, terror)"}}
-Una escena con "pantalla" puede ir sin set: se ve el celular sobre la última toma.
-
-LAS COSAS ACTÚAN ("actos", de 0 a 2 por escena, en al menos la mitad de las escenas)
-No basta con mover la cámara. "t" son segundos desde que empieza la escena; "id" es un objeto del set o de "extra".
-VERBOS_DISPONIBLES
-Úsalos para lo que la voz no dice: el teléfono que vibra solo, la silla que alguien recorre, el foco que falla.
-
-CÁMARA AUTOMÁTICA: NO escribas coordenadas de cámara. Elige el "plano" y el motor coloca la cámara a la distancia y altura
-correctas, con la cabeza completa y un movimiento suave.
-- general: todo el set, para abrir o cerrar. dos: los dos personajes juntos.
-- medio:ID de la cintura para arriba. primer:ID cara y pecho, el plano de las emociones.
-- hombro:A:B por encima del hombro de A viendo a B (el clásico de diálogo; B es quien habla).
-- pov:ID lo que ve ese personaje (en terror, el narrador viendo lo raro); pov:ID:OTRO mirando a otro personaje.
-- nuca:ID detrás de alguien, viendo hacia donde mira. detalle:ID un objeto clave (el celular, la puerta, el reloj, la taza).
-- En terror: muchos pov y nuca del narrador; detalle en cada cosa que no cuadra; primer del otro personaje cuando habla.
-- Cada línea de diálogo tiene al menos una toma de quien la dice. Cada "plantar" tiene un detalle.
-- Los objetos del set van lejos entre sí (al menos 1 m) y los personajes a 1.2 a 2 m uno del otro.
-- Nada de letreros, carteles, pantallas con texto ni logos en los objetos.
-- El mundo siente lo que siente la historia: la primera idea siempre sale "bonita, de día de campo"; si duele, noche fría y
-  pocas luces; si da miedo, oscuridad, niebla y una sola luz práctica. Nada de objetos a menos de 2 m de la cámara
-  tapando caras.
-
-REGLAS
-- Toda escena lleva "linea" (la primera es la 1). Varias escenas pueden caer en la misma línea larga; van en orden.
-- Todo "desde" copia palabras que aparecen tal cual en esa línea.
-- PERSONAJES VIVOS: nunca alineados mirando a cámara como en foto. Se miran entre sí (en amor, girados 25 a 45 grados uno
-  hacia el otro), están sentados, recargados o caminando según la acción, y cambian de pose entre sets o momentos
-  ("pose" distinta en "extra" con el mismo id no se permite: usa otro set o "animar" con "mover", "girar" o "mirar").
-- Cada escena lleva "plano" y ninguna dura más de 4 segundos.
-- Las escenas van en el orden del guion. 18 a 30 escenas.
-- JSON compacto, números con máximo 2 decimales.
-
-Responde SOLO con JSON {{"sets": {{...}}, "escenas": [...]}}
-"""
-
 def _plantilla(texto, genero):
-    return texto.format(leyes=LEYES, historia=HISTORIA, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION)\
-        .replace("GENERO", genero.upper()).replace("VERBOS_DISPONIBLES", actos.menu())
+    return texto.format(leyes=LEYES, historia=HISTORIA, estructura=ESTRUCTURA_TERROR, dopamina=DOPAMINA_FICCION, se_ve=terror.lo_que_se_puede())\
+        .replace("GENERO", genero.upper())
 
 
 def _id(texto):
@@ -267,7 +187,7 @@ def _normalizar_lineas(datos):
             quien, _, texto = x.partition(":")
         elif isinstance(x, str):
             quien, texto = "narrador", x
-        texto = str(texto or "").strip().strip('"')
+        texto = " ".join(re.sub(r'[«»"“”]', "", str(texto or "")).split())  # las comillas ensucian el subtítulo y no se oyen
         if not texto:
             continue
         q = str(quien or "narrador").strip().lower()
@@ -328,26 +248,17 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
     except Exception as err:
         base["auditoria"] = {"error": str(err)[:200]}
     aviso("Dirigiendo las escenas 3D")
-    try:
-        from . import catalogo
-        palabras_clave = " ".join(l["texto"] for l in base["lineas"])
-        cats = catalogo.categorias_para(base.get("objetos") or [], palabras_clave)
-    except Exception:
-        cats = []
-    lista = ("CATEGORÍAS DISPONIBLES PARA \"catalogo\": " + ", ".join(cats)) if cats else \
-        "El catálogo de modelos no está listo: no uses \"catalogo\"; usa personajes, cuartos, luces y formas simples de utilería."
+    base["narrador_voz"] = base.get("narrador_voz") if base.get("narrador_voz") in ("narrador_suspenso", "narradora_drama") else "narrador_suspenso"
     numeradas = "\n".join(f"{i + 1}. [{l['quien']}] {l['texto']}" for i, l in enumerate(base["lineas"]))
-    dire = _llamar(cliente, _plantilla(PASO_DIRECCION, genero),
-                   f"{lista}\n\nPERSONAJES\n{json.dumps(base.get('personajes'), ensure_ascii=False)}\n\n"
-                   f"LUGAR {base.get('lugar', '')}  HORA {base.get('hora_inicio', '')}\n\nLÍNEAS\n{numeradas}", 20000)
-    sets = dire.get("sets") if isinstance(dire.get("sets"), dict) else {}
-    for e in dire.get("escenas") or []:
-        if isinstance(e, dict) and e.get("actos"):
-            e["actos"] = actos.limpiar(e["actos"], ((sets.get(e.get("set")) or {}).get("objetos") or []) + (e.get("extra") or []))
-    if len(dire.get("escenas") or []) < 4:
-        raise ValueError("El director no armó suficientes escenas. Intenta de nuevo.")
+    try:
+        dire = _llamar(cliente, terror.direccion(), f"PERSONAJES\n{json.dumps(base.get('personajes'), ensure_ascii=False)}\n\n"
+                       f"LUGAR {base.get('lugar', '')}  HORA {base.get('hora_inicio', '')}\n\nLÍNEAS\n{numeradas}", 6000)
+    except ValueError as err:  # sin dirección, cada línea dice qué se ve
+        print("Dirección de terror incompleta:", str(err)[:150])
+        dire = {}
+    visto = terror.armar(base, dire if isinstance(dire, dict) else {}, tema)
     voces = {p["id"]: p.get("voz", "hombre_joven") for p in base.get("personajes") or []}
-    voces["narrador"] = base.get("narrador_voz") or ("narrador_suspenso" if genero == "terror" else "narradora_drama")
+    voces["narrador"] = voces["yo"] = base["narrador_voz"]  # quien cuenta y "yo" son la misma persona
     base["guion"] = " ".join(l["texto"] for l in base["lineas"])
     try:  # sin llamadas: solo deja anotado si el corto comparte frases con referencias o con cortos anteriores
         from . import anticopia
@@ -356,5 +267,4 @@ def escribir_ficcion(tema, genero="terror", api_key=None, aviso=lambda *a: None)
             print("Aviso anti copia en el corto:", base["anticopia"]["ngramas"][:3], base["anticopia"]["frases"][:2])
     except Exception as err:
         print("Anti copia del corto no disponible:", err)
-    return dict(base, genero=genero, modo=genero, sets=dire.get("sets") or {}, escenas=dire["escenas"],
-                voces=voces, formato="vertical")
+    return dict(base, genero=genero, modo=genero, voces=voces, formato="vertical", **visto)

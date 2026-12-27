@@ -37,7 +37,7 @@ LOOKS = {
         "NOCHE": "#EFECE6", "MARFIL": "#161616", "ORO": "#D9452B", "ORO_CLARO": "#D9452B", "CARMIN": "#D9452B", "PIEDRA": "#7A7570",
         "mapa": ("#2A2A2A", "#E8E3D8"), "mapa_alfa": 1.0, "ventana": "rasgado",
         "f_titulo": "Anton-Regular", "f_cifra": "DMSerifDisplay-Italic", "f_sub": "HelveticaNowDisplay-Bold", "f_ano": "Silkscreen-Regular",
-        "sub": "caja", "mayus_titulo": True, "sombra": 0.0, "grano": 0.10, "textura": "papel",
+        "sub": "caja", "mayus_titulo": True, "sombra": 0.0, "grano": 0.0, "textura": "papel",
     },
     "acido": {
         "y_titulo": 235, "y_cifra": 1390, "lineas_cifra": 1,
@@ -45,7 +45,7 @@ LOOKS = {
         "NOCHE": "#B8E02C", "MARFIL": "#0D0D0D", "ORO": "#0D0D0D", "ORO_CLARO": "#0D0D0D", "CARMIN": "#0D0D0D", "PIEDRA": "#3D4A12",
         "mapa": ("#151515", "#D9D9D9"), "mapa_alfa": 1.0, "ventana": "rasgado_alto",
         "f_titulo": "DMSerifDisplay-Italic", "f_cifra": "DMSerifDisplay-Regular", "f_sub": "HelveticaNowDisplay-Bold", "f_ano": "HelveticaNowDisplay-Bold",
-        "sub": "caja", "mayus_titulo": False, "sombra": 0.0, "grano": 0.08, "cifra_gigante": True, "textura": "suave",
+        "sub": "caja", "mayus_titulo": False, "sombra": 0.0, "grano": 0.0, "cifra_gigante": True, "textura": "suave",
     },
     "mesa": {
         "y_titulo": 230, "y_cifra": 1415, "lineas_cifra": 1,
@@ -53,7 +53,7 @@ LOOKS = {
         "NOCHE": "#2E6A3B", "MARFIL": "#FFFFFF", "ORO": "#F2D21B", "ORO_CLARO": "#F2D21B", "CARMIN": "#E5483A", "PIEDRA": "#A9C9A0",
         "mapa": ("#1C1C1C", "#F3EFE6"), "mapa_alfa": 1.0, "ventana": "polaroid",
         "f_titulo": "HelveticaNowDisplay-ExtraBold", "f_cifra": "HelveticaNowDisplay-ExtraBold", "f_sub": "HelveticaNowDisplay-Bold", "f_ano": "HelveticaNowDisplay-Bold",
-        "sub": "caja", "mayus_titulo": False, "sombra": 0.35, "grano": 0.06, "titulo_stickers": True, "textura": "tapete",
+        "sub": "caja", "mayus_titulo": False, "sombra": 0.35, "grano": 0.0, "titulo_stickers": True, "textura": "tapete",
     },
     "riso": {
         "y_titulo": 330, "y_cifra": 1250, "lineas_cifra": 2,
@@ -61,7 +61,7 @@ LOOKS = {
         "NOCHE": "#F2431B", "MARFIL": "#FFE6A6", "ORO": "#FFD23F", "ORO_CLARO": "#FFF2C4", "CARMIN": "#7A1405", "PIEDRA": "#FFB37A",
         "mapa": ("#9E1E06", "#FFC07A"), "mapa_alfa": 0.62, "ventana": "completa",
         "f_titulo": "Anton-Regular", "f_cifra": "Anton-Regular", "f_sub": "HelveticaNowDisplay-Bold", "f_ano": "HelveticaNowDisplay-Bold",
-        "sub": "color", "mayus_titulo": True, "sombra": 0.0, "grano": 0.20, "brillo_titulo": True, "esquinas": True, "textura": "riso",
+        "sub": "color", "mayus_titulo": True, "sombra": 0.0, "grano": 0.0, "brillo_titulo": True, "esquinas": True, "textura": "riso",
     },
     "muro": {
         "y_titulo": 300, "y_cifra": 1250, "lineas_cifra": 2,
@@ -69,7 +69,7 @@ LOOKS = {
         "NOCHE": "#B3140E", "MARFIL": "#FFFFFF", "ORO": "#FFFFFF", "ORO_CLARO": "#FFFFFF", "CARMIN": "#1A0202", "PIEDRA": "#E88A85",
         "mapa": ("#3A0503", "#E8564E"), "mapa_alfa": 0.45, "ventana": "completa",
         "f_titulo": "HelveticaNowDisplay-ExtraBold", "f_cifra": "HelveticaNowDisplay-ExtraBold", "f_sub": "HelveticaNowDisplay-ExtraBold", "f_ano": "HelveticaNowDisplay-Bold",
-        "sub": "color", "mayus_titulo": True, "sombra": 0.3, "grano": 0.08, "muro": True, "textura": "suave",
+        "sub": "color", "mayus_titulo": True, "sombra": 0.3, "grano": 0.0, "muro": True, "textura": "suave",
     },
     "collage": {
         "y_titulo": 235, "y_cifra": 1425, "lineas_cifra": 1,
@@ -77,7 +77,7 @@ LOOKS = {
         "NOCHE": "#D3271F", "MARFIL": "#FFFFFF", "ORO": "#FFFFFF", "ORO_CLARO": "#FFFFFF", "CARMIN": "#141414", "PIEDRA": "#F09A92",
         "mapa": ("#111111", "#EDEDED"), "mapa_alfa": 1.0, "ventana": "mosaico",
         "f_titulo": "PermanentMarker-Regular", "f_cifra": "GochiHand-Regular", "f_sub": "HelveticaNowDisplay-Bold", "f_ano": "GochiHand-Regular",
-        "sub": "linea", "mayus_titulo": True, "sombra": 0.25, "grano": 0.12, "textura": "rayones",
+        "sub": "linea", "mayus_titulo": True, "sombra": 0.25, "grano": 0.0, "textura": "rayones",
     },
 }
 

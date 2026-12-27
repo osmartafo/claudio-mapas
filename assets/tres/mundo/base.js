@@ -25,7 +25,7 @@ export function mat(color, { rim = 0.35, brillo = 0, ruido = 0 } = {}) {
       float rz(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(mix(mix(hz(i),hz(i+vec3(1,0,0)),f.x),mix(hz(i+vec3(0,1,0)),hz(i+vec3(1,1,0)),f.x),f.y),mix(mix(hz(i+vec3(0,0,1)),hz(i+vec3(1,0,1)),f.x),mix(hz(i+vec3(0,1,1)),hz(i+vec3(1,1,1)),f.x),f.y),f.z); }\n`
       + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         if (uRu > 0.) { float n = rz(vMundo * 3.) * .6 + rz(vMundo * 14.) * .4; diffuseColor.rgb *= 1. + uRu * (n - .5) * 2.; }`)
-        .replace('#include <opaque_fragment>', `{ float f = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6); outgoingLight += uRim * f * uFR * (.35 + diffuseColor.rgb); }
+        .replace('#include <opaque_fragment>', `{ float f = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6); outgoingLight += uRim * f * uFR * (.35 + diffuseColor.rgb); if (!(outgoingLight.r + outgoingLight.g + outgoingLight.b >= 0.)) outgoingLight = diffuseColor.rgb * .1; }
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'mundo';

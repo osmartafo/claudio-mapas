@@ -27,7 +27,7 @@ Especificación (lo que escribe el guionista, humano o IA):
 }
 """
 from . import marca
-import json, math, os, subprocess, threading, unicodedata, gzip
+import json, math, os, subprocess, threading, unicodedata, gzip, zlib
 import numpy as np
 import skia
 from . import broll as _broll
@@ -192,8 +192,19 @@ def fuente(nombre, tam):
     return f
 
 
+# fondos de las escenas 3D: claros y con color, y el texto blanco con acento naranja se lee sobre todos
+ESTUDIOS = ("#3E8FA3", "#4A78C2", "#7566B8", "#3F9478", "#A8577E", "#4E6E96")
 SOMBRA_K = 1.0  # los looks claros bajan la sombra del texto
 CONTORNO = None  # en escenas 3D el texto lleva contorno negro grueso, se lee sobre cualquier color
+
+
+def _cabe(c, x, centro):
+    """El ancho que puede ocupar un texto sin salirse del cuadro, en las medidas con las que se está dibujando."""
+    k = abs(c.getTotalMatrix().getScaleX()) or 1.0
+    W = c.getBaseLayerSize().width() / k
+    if W < 300 or centro or not 0 <= x < W / 2:  # lo que entra o sale deslizándose no se encoge
+        return W * 0.94 if W >= 300 else float("inf")
+    return W * 0.97 - x
 
 
 def escribe(c, s, x, y, f, color, alfa=1.0, espacio=0.0, centro=True, sombra=0.6):
@@ -203,6 +214,14 @@ def escribe(c, s, x, y, f, color, alfa=1.0, espacio=0.0, centro=True, sombra=0.6
     sombra = sombra * SOMBRA_K
     anchos = f.getWidths(f.textToGlyphs(s))
     total = sum(anchos) + espacio * (len(s) - 1)
+    cabe = _cabe(c, x, centro)
+    if total > cabe:  # última red: ningún texto se sale de la pantalla, aunque quien lo pidió no lo haya medido
+        k = cabe / total
+        f, espacio = skia.Font(f.getTypeface(), f.getSize() * k), espacio * k
+        f.setEdging(skia.Font.Edging.kAntiAlias)
+        f.setSubpixel(True)
+        anchos = f.getWidths(f.textToGlyphs(s))
+        total = sum(anchos) + espacio * (len(s) - 1)
     x0 = x - total / 2 if centro else x
     blob_b = skia.TextBlobBuilder()
     pos = []
@@ -359,7 +378,6 @@ class Short:
         self.terr = spec.get("territorios", {})
         self.duracion = voz.duracion + 4.4  # incluye la tarjeta final de STORY
         self._resolver()
-        self._grano = self._hacer_grano()
         self.capas_relieve = []
         if os.environ.get("STORY_RELIEVE", "1") != "0":
             try:
@@ -523,10 +541,14 @@ class Short:
         solo acompañan, nunca hacen de dedo, animal o persona. Si falta el modelo, la escena repite el set real
         anterior con otra cámara, o pasa a ilustración."""
         anterior = None
+        estudio = ESTUDIOS[zlib.crc32(str(self.spec.get("titulo") or self.spec.get("tema") or "").encode()) % len(ESTUDIOS)]
         for e in self.escenas:
             if e.get("tipo") != "3d" or not isinstance(e.get("modelo"), dict):
                 continue
             m = e["modelo"]
+            if not m.get("ambiente"):  # estudio de un solo color, claro y parejo; cambia de un video a otro
+                m.setdefault("fondo_cine", estudio)
+                m.setdefault("suelo_cine", m["fondo_cine"])
             objs = [o for o in (m.get("objetos") or []) if not o.get("_sin_modelo")]
             reales = [o for o in objs if o.get("archivo")]
             if reales or not hay_catalogo and objs and not any(o.get("_sin_modelo") for o in m.get("objetos") or []):
@@ -1018,32 +1040,19 @@ class Short:
             c.restore()
             c.restore()
 
-    def _hacer_grano(self):
-        rng = np.random.default_rng(7)
-        imgs = []
-        for _ in range(4):
-            n = (rng.normal(0.5, 0.18, (self.H // 2, self.W // 2)) * 255).clip(0, 255).astype(np.uint8)
-            rgba = np.dstack([n, n, n, np.full_like(n, 255)])
-            imgs.append(skia.Image.fromarray(rgba, colorType=skia.kRGBA_8888_ColorType))
-        return imgs
-
     def _acabado(self, c, t):
         W, H = self.W, self.H
         if self.clave_look != "noche":
             from . import looks as _lk
-            gp = skia.Paint(Alphaf=self.graf["grano"], BlendMode=skia.BlendMode.kOverlay)
-            c.drawImageRect(self._grano[int(t * FPS) % 4], skia.Rect(0, 0, W, H), skia.SamplingOptions(), gp)
             _lk.acabado(self, c, t)
             return
         vin = skia.Paint(Shader=skia.GradientShader.MakeRadial((W / 2, H / 2), max(W, H) * 0.72,
-                         [col("#000000", 0).toColor(), col("#000000", 0.7).toColor()], [0.45, 1.0]))
+                         [col("#000000", 0).toColor(), col("#000000", 0.28).toColor()], [0.45, 1.0]))
         c.drawRect(skia.Rect(0, 0, W, H), vin)
         # degradado arriba y abajo para que respiren los textos
-        for y0, y1, a0, a1 in ((0, H * 0.28, 0.75, 0), (H * 0.70, H, 0, 0.8)):
+        for y0, y1, a0, a1 in ((0, H * 0.28, 0.45, 0), (H * 0.70, H, 0, 0.55)):
             g = skia.Paint(Shader=skia.GradientShader.MakeLinear([(0, y0), (0, y1)], [col("#000000", a0).toColor(), col("#000000", a1).toColor()]))
             c.drawRect(skia.Rect(0, y0, W, y1), g)
-        gp = skia.Paint(Alphaf=self.graf["grano"], BlendMode=skia.BlendMode.kOverlay)
-        c.drawImageRect(self._grano[int(t * FPS) % 4], skia.Rect(0, 0, W, H), skia.SamplingOptions(), gp)
 
     def _genero(self):
         if not hasattr(self, "_gen"):

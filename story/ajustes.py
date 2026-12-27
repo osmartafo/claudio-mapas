@@ -17,6 +17,7 @@ PILOTO_BASE = {
     "chat": None,                 # a dónde manda los reportes
     "por_dia": 1,                 # videos al día
     "destinos": {"fb": True, "ig": True, "yt": True, "tt": True},
+    "secciones": None,            # qué tipos de video hace: lista de "curiosidades", "mapas", "terror", "amor"; None es todos
     "visto_bueno": False,         # True: no publica solo, manda cada video para que lo apruebes con un botón
     "en_curso": None,             # {"tema", "desde"} mientras produce: si el bot se reinicia a la mitad, avisa
     "reintento": None,            # {"tema", "desde", "intentos"}: un video pendiente de volver a intentar
@@ -182,11 +183,14 @@ def guardar_ideas_piloto(ideas):
         _escribir(d)
 
 
-def sacar_idea_piloto(usados):
+def sacar_idea_piloto(usados, sirve=None):
+    """La primera idea guardada que sirve hoy. Las de secciones apagadas se quedan guardadas por si las vuelves a prender."""
     with _candado:
         d = _leer()
         cola = [i for i in d.get("cola_piloto", []) if i not in usados]
-        tema = cola.pop(0) if cola else None
+        tema = next((i for i in cola if sirve is None or sirve(i)), None)
+        if tema:
+            cola.remove(tema)
         d["cola_piloto"] = cola
         _escribir(d)
         return tema

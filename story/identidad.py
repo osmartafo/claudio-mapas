@@ -1,4 +1,4 @@
-"""Identidad STORY dentro de los videos: barras de cine, marca de agua, sello, acento por tipo y tarjeta final.
+"""Identidad STORY dentro de los videos: barras de cine, marca de agua, acento por tipo y tarjeta final.
 
 Todas las medidas son para un cuadro vertical de 1080x1920 (en horizontal se escalan).
 """
@@ -51,17 +51,6 @@ def marca_de_agua(c, W, H, a=0.8):
     lado = 100 * k
     p = skia.Paint(Alphaf=a)
     c.drawImageRect(img, skia.Rect.MakeXYWH(W - 68 * k - lado, 180 * k, lado, lado), skia.SamplingOptions(skia.FilterMode.kLinear), p)
-
-
-def sello(c, texto, genero, a=1.0, W=1080, H=1920):
-    """Línea del color del tipo y texto en mono dorado, arriba a la izquierda (debajo de la barra)."""
-    if not texto or a <= 0:
-        return
-    m = _m()
-    k = H / 1920
-    c.drawRect(skia.Rect.MakeXYWH(72 * k, 224 * k, 44 * k, 3 * k), skia.Paint(Color4f=m.col(ACENTO.get(genero, ORO), a)))
-    m.escribe(c, str(texto).upper(), 132 * k, 236 * k, m.fuente("IBMPlexMono-Medium", 28 * k), ORO_CLARO, alfa=a, espacio=5 * k,
-              centro=False, sombra=0.8)
 
 
 def regla(c, cx, y, ancho, a=1.0):
@@ -126,8 +115,17 @@ def tarjeta_final(c, W, H, t, t_fin, duracion, genero, cierre=None, titulo=None)
         palabras = p.split()
         partes = (" ".join(palabras[:-1]) + " ", palabras[-1] if palabras else "", "?")
     if genero == "terror":
-        f = m.fuente("Anton-Regular", 92 * k)
-        frase_con_acento(c, partes, W / 2, 1300 * k, f, f, acento, af)
+        frase, size = "".join(partes), 92 * k
+        f = m.fuente("Anton-Regular", size)
+        while len(m.parte_lineas(f, frase, 900 * k)) > (2 if size > 72 * k else 3) and size > 44 * k:
+            size -= 4 * k
+            f = m.fuente("Anton-Regular", size)
+        lineas = m.parte_lineas(f, frase, 900 * k)
+        fin = partes[1] + partes[2]
+        for i, l in enumerate(lineas):  # si no cabe en una línea crece hacia arriba; el acento va siempre en la última palabra
+            y = (1300 + 14 * (len(lineas) - 1)) * k - (len(lineas) - 1 - i) * size * 1.14
+            ultima = i == len(lineas) - 1 and l.endswith(fin)
+            frase_con_acento(c, (l[:-len(fin)], partes[1], partes[2]) if ultima else (l, "", ""), W / 2, y, f, f, acento, af)
     else:
         size = 70 * k
         f, fi = m.fuente("DMSerifDisplay-Regular", size), m.fuente("DMSerifDisplay-Italic", size)

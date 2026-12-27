@@ -66,7 +66,6 @@ class Corto(Short):
         self._expandir_sets()
         self._resolver()
         self.T_FIN = voz.duracion + 0.4
-        self._grano = self._hacer_grano()
         # colores de texto por personaje: el narrador en blanco, cada voz con el suyo
         self.color_de = {"narrador": BLANCO}
         for i, p in enumerate(spec.get("personajes") or []):
@@ -92,10 +91,11 @@ class Corto(Short):
                 m = copy.deepcopy(base) if base else {}
                 objs = list(m.get("objetos") or []) + list(e.get("objetos") or []) + list(e.get("extra") or [])
                 ocultar = set(e.get("ocultar") or [])
-                m["objetos"] = [o for o in objs if o.get("id") not in ocultar]
+                # los muñecos de caricatura quedaron prohibidos: la gente solo la dibuja mundo.html
+                m["objetos"] = [o for o in objs if o.get("id") not in ocultar and o.get("forma") != "personaje"]
                 m.setdefault("ambiente", "terror" if self.genero == "terror" else "noche")
                 m["genero"] = self.genero
-                m.setdefault("personajes", os.environ.get("STORY_PERSONAJES", "caricatura"))
+                m.setdefault("personajes", "ninguno")
                 if e.get("plano"):  # cámara automática: el motor calcula dónde va según los personajes
                     m["plano"] = e["plano"]
                 m["camara"] = e.pop("toma", None) or e.get("camara_3d") or m.get("camara") or \
@@ -175,18 +175,20 @@ class Corto(Short):
         for i, e in enumerate(self.escenas):
             e["_t1"] = self.escenas[i + 1]["_t0"] if i + 1 < len(self.escenas) else \
                 self.voz.duracion + (5.4 if self.cierre.get("tipo") == "reflexion" else 0.6)  # la última toma sigue viva bajo la reflexión
-        # una toma nunca dura demasiado: si pasa de 6 s se parte en dos con otro ángulo
+        # una toma nunca dura demasiado: si pasa de 6 s se parte en dos con otro ángulo (en terror el corte llega antes)
         partidas = []
         for e in self.escenas:
             dur = e["_t1"] - e["_t0"]
-            if dur > 6.5 and isinstance(e.get("modelo"), dict):
+            miedo = isinstance(e.get("modelo"), dict) and e["modelo"].get("terror")
+            if dur > (4.6 if miedo else 6.5) and isinstance(e.get("modelo"), dict):
                 mitad = e["_t0"] + dur / 2
                 a = dict(e, _t1=mitad)
                 b = copy.deepcopy(e)
                 b["_t0"] = mitad
                 if b["modelo"].get("mundo"):  # la acción sigue donde iba, vista desde otro lado
-                    a["modelo"] = dict(e["modelo"], _tramo=[0, 0.5])
-                    b["modelo"].update(e.get("otra_toma") or {}, _tramo=[0.5, 1])
+                    a["modelo"] = dict(e["modelo"], _tramo=[0, 1] if b["modelo"].get("toma") in ("objeto", "mensaje", "lugar") else [0, 0.5])
+                    b["modelo"].update({"_tramo": [0.5, 1], **(e.get("otra_toma") or {})})
+                    b.pop("golpe", None)
                 elif e.get("otra_toma"):  # los lugares de amor traen sus propios encuadres, ya probados
                     ot = e["otra_toma"]
                     b["modelo"].update(camara=ot["toma"], lente=ot["lente"], desenfoque=ot["desenfoque"])
@@ -215,11 +217,11 @@ class Corto(Short):
             dur = e["_t1"] - e["_t0"] + 0.15
             habla = {}
             for w in self.voz.palabras:
-                q = w.get("quien")
+                q = "ex" if m.get("terror") and w.get("quien") == self.spec.get("otro") else w.get("quien")
                 if q in ids and e["_t0"] <= w["t0"] < e["_t1"]:
                     habla.setdefault(q, []).append([round((w["t0"] - e["_t0"]) / dur, 4), round((w["t1"] - e["_t0"]) / dur, 4)])
             if m.get("mundo"):  # mueve la boca quien está contando en ese momento
-                habla = max(habla, key=lambda q: len(habla[q])) if habla else "yo"
+                habla = max(habla, key=lambda q: len(habla[q])) if habla else "nadie" if m.get("terror") else "yo"
             m["habla"] = habla
             m["_dur"] = round(dur, 3)
 
@@ -310,24 +312,6 @@ class Corto(Short):
                 escribe(c, pal, x, y, f, cw, alfa=alfa, centro=False, sombra=0.9)
                 x += an + esp
             return
-
-    # ---- letrero de lugar y hora (arriba a la izquierda), la hora avanza con las escenas
-    def _sello(self, c, t):
-        """Sello STORY arriba a la izquierda: lugar y hora en terror, capítulo y hora en amor."""
-        from . import identidad
-        hora = self.spec.get("hora_inicio", "")
-        for e in self.escenas:
-            if e["_t0"] <= t and e.get("hora"):
-                hora = e["hora"]
-        if self.genero == "terror":
-            texto = " · ".join(x for x in (str(self.spec.get("lugar") or "").upper(), str(hora).upper()) if x)
-        else:
-            romanos = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
-            import zlib
-            cap = self.spec.get("capitulo") or romanos[zlib.crc32(str(self.spec.get("titulo", "")).encode()) % len(romanos)]
-            texto = " · ".join(x for x in ("CAPÍTULO " + str(cap), str(hora).upper()) if x.strip())
-        a = rampa(t, 0.3, 0.6) * (1 - rampa(t, self.T_FIN, 0.4))
-        identidad.sello(c, texto, self.genero, a)
 
     def _alerta(self, c, t, e):
         texto = e.get("alerta")
@@ -478,7 +462,6 @@ class Corto(Short):
                     break
         self._alerta(c, t, e)
         self._pantalla(c, t, e)
-        self._sello(c, t)
         if t < self.T_FIN:
             self._subtitulos(c, t)
         self._marca(c, t)

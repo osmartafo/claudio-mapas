@@ -31,6 +31,8 @@ def _mismo_tema(ruta_spec, tema):
         spec = json.load(open(ruta_spec))
     except Exception:
         return False
+    if spec.get("modo") in ("terror", "amor") and not any(x.get("mundo") for x in (spec.get("sets") or {}).values() if isinstance(x, dict)):
+        return False  # guion hecho para los muñecos viejos: ya no se dibujan
     guardado = spec.get("tema") or spec.get("titulo") or ""
     return " ".join(str(guardado).split()).lower() == " ".join(tema.split()).lower()
 

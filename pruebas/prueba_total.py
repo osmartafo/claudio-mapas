@@ -47,14 +47,14 @@ def claude_falso(cliente, sistema, contenido, max_tokens, buscar=False, busqueda
         return {"pruebas": {k: frase for t in cerebros.PRUEBAS.values() for k in t}, "notas": {k: 4 for k in cerebros.NOTAS}, "ordenes": []}
     if s.startswith("AMOR STORY"):
         return json.loads(json.dumps(cargar("amor_muestras.json")[os.environ.get("PRUEBA_PAREJA", "mujer_y_hombre")]))
-    if "cortometrajes" in s or "script doctor con el método de Zepfilms. Recibes un cortometraje" in s or "director de animación 3D de cortometrajes" in s:
+    if "cortometrajes" in s or "script doctor con el método de Zepfilms. Recibes un cortometraje" in s or "director de cortos de terror" in s:
         corto = cargar("corto_terror.json")
-        if "director de animación" in s:
-            return {"sets": corto["sets"], "escenas": corto["escenas"]}
+        if "director de cortos" in s:
+            return {"otro": corto["otro"], "escenas": corto["escenas"]}
         if "script doctor" in s:
             return {"calificacion": 8, "problemas": ["prueba"], "funciona": ["prueba"], "lineas": corto["lineas"],
                     "resaltar": corto.get("resaltar", []), "cierre": corto.get("cierre")}
-        return {k: corto[k] for k in corto if k not in ("sets", "escenas")} | {"narrador_voz": "narrador_suspenso"}
+        return {k: corto[k] for k in corto if k not in ("otro", "escenas")} | {"narrador_voz": "narrador_suspenso"}
     if "INVESTIGADOR" in s:  # paso de investigación del Método Eslabón
         return {"pregunta": "¿Por qué no se desafina?", "mecanismo": "el engrane solo avanza si lo empujas",
                 "hechos": [{"id": f"h{i}", "dato": f"dato de prueba {i}", "fuente": f"https://ejemplo.org/{i}", "cita": "prueba"}

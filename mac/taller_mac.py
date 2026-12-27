@@ -96,7 +96,7 @@ class Taller:
         self.url, self.llave = url, llave
 
     def pedir(self, metodo, ruta, datos=None, archivo=None, limite=60):
-        cab = {"X-Taller": self.llave, "X-Equipo": "Mac"}
+        cab = {"X-Taller": self.llave, "X-Equipo": "Mac", "X-Puede": "todo" if blender() and ffmpeg() else "texto"}
         if archivo:
             datos = open(archivo, "rb")
             cab["Content-Length"], cab["Content-Type"] = str(os.path.getsize(archivo)), "video/mp4"
@@ -225,11 +225,26 @@ class Taller:
                 pass
 
 
+def de_la_carpeta():
+    """La dirección del bot, si la carpeta ya la trae. No es secreta; la clave nunca viaja en la carpeta."""
+    try:
+        with open(os.path.join(AQUI, "direccion.txt"), encoding="utf-8") as f:
+            return revisar_direccion(f.read().strip())
+    except (OSError, ValueError):
+        return ""
+
+
 def conectar():
-    url = revisar_direccion(input("Dirección del bot en Railway: ").strip())
-    llave = getpass.getpass("Clave del taller (no se ve al pegarla): ").strip()
+    url = de_la_carpeta() or revisar_direccion(input("Dirección del bot en Railway: ").strip())
+    llave = getpass.getpass("Pega la clave y presiona Enter (no se ve al pegarla): ").strip()
     if len(llave) < 24:
-        sys.exit("La clave es muy corta.")
+        sys.exit("Esa clave está incompleta. Cópiala otra vez y vuelve a abrir el taller.")
+    try:  # se prueba antes de guardarla
+        Taller(url, llave).json("POST", "avance/" + "0" * 24, {"hechos": 0}, limite=30)
+    except urllib.error.HTTPError as err:
+        sys.exit("Railway no reconoce esa clave. Cópiala otra vez y vuelve a abrir el taller." if err.code == 404 else f"Railway contestó {err.code}. Intenta en unos minutos.")
+    except (OSError, ValueError):
+        sys.exit("No pude llegar al bot. Revisa el internet y vuelve a abrir el taller.")
     os.makedirs(CASA, exist_ok=True)
     with open(CONFIG, "w", encoding="utf-8") as f:
         json.dump({"url": url}, f)
@@ -239,11 +254,33 @@ def conectar():
     print("Listo, quedó guardada.")
 
 
+def revisar():
+    """Qué tiene esta Mac, en palabras simples. False si no puede ayudar en nada."""
+    escribe = False
+    print("Revisando esta Mac", flush=True)
+    if claude():
+        try:
+            escribe = bool(redactar("Contesta solo la palabra: listo", "¿Listo?", 90))
+            print("  ✓ Claude contesta con tu sesión")
+        except (OSError, RuntimeError, subprocess.SubprocessError) as err:
+            print("  ✗ Claude está instalado pero no contesta. Abre Terminal, escribe claude e inicia sesión.\n   ", str(err)[:150])
+    else:
+        print("  ✗ Falta Claude Code. Se instala desde https://claude.com/claude-code")
+    print("  ✓ Blender" if blender() else "  ✗ Falta Blender. Se baja de https://www.blender.org/download y se arrastra a Aplicaciones")
+    print("  ✓ ffmpeg" if ffmpeg() else "  ✗ Falta ffmpeg. Con Homebrew se instala así: brew install ffmpeg", flush=True)
+    dibuja = bool(blender() and ffmpeg())
+    if escribe != dibuja:
+        print("  Esta Mac solo va a", "escribir guiones." if escribe else "dibujar en Blender.", "Lo demás lo hace Railway.", flush=True)
+    return escribe or dibuja
+
+
 def main():
     if "--conectar" in sys.argv:
         return conectar()
-    if not blender() or not ffmpeg():
-        sys.exit("Falta Blender." if not blender() else "Falta ffmpeg.")
+    if "--probar" not in sys.argv and not revisar():
+        sys.exit("Instala lo que falta y vuelve a abrir el taller.")
+    if "--probar" not in sys.argv and not os.environ.get("STORY_TALLER_URL") and not (os.path.exists(CONFIG) and clave()):
+        conectar()
     try:
         t = Taller(direccion(), clave())
     except (OSError, KeyError, ValueError) as err:

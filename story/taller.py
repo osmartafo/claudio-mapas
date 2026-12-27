@@ -23,7 +23,7 @@ _trabajos = {}       # id -> trabajo
 _textos = {}         # id -> guion por escribir
 RECOGE, ESCRIBE = 40, 300  # segundos para que la Mac tome un guion, y para que lo termine
 MAX_TEXTO = 400_000
-_visto = {"t": 0.0, "equipo": ""}
+_visto = {"t": 0.0, "equipo": "", "dibuja": True}
 
 
 def clave():
@@ -38,6 +38,11 @@ def permitido(dada):
 
 def conectada():
     return bool(clave()) and time.time() - _visto["t"] < VIVA
+
+
+def dibuja():
+    """¿La Mac conectada tiene Blender? Si no, solo escribe."""
+    return conectada() and _visto["dibuja"]
 
 
 def soportado(modelo):
@@ -139,17 +144,17 @@ def recibir_texto(ident, texto):
 
 
 # ---------------------------------------------------------------- lado de la Mac (lo llama story/monitor.py)
-def tomar(equipo="", espera=20):
+def tomar(equipo="", espera=20, dibuja=True):
     """El siguiente trabajo, o None si no hay. Espera un poco para no preguntar a cada rato."""
     fin = time.time() + espera
     with _cond:
         while True:
-            _visto.update(t=time.time(), equipo=re.sub(r"[^\w .-]", "", str(equipo))[:40])
+            _visto.update(t=time.time(), equipo=re.sub(r"[^\w .-]", "", str(equipo))[:40], dibuja=dibuja)
             g = next((x for x in _textos.values() if x["estado"] == "espera"), None)  # primero lo que se escribe: el video espera por eso
             if g:
                 g["estado"] = "escribiendo"
                 return {"id": g["id"], "que": "texto", "sistema": g["sistema"], "pedido": g["pedido"]}
-            t = next((x for x in _trabajos.values() if x["estado"] == "espera"), None)
+            t = next((x for x in _trabajos.values() if x["estado"] == "espera"), None) if dibuja else None
             if t:
                 t["estado"], t["t"] = "dibujando", time.time()
                 return {"id": t["id"], "escena": t["escena"], "fps": t["fps"], "cuadros": t["cuadros"], "ancho": ANCHO, "alto": ALTO}

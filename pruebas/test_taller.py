@@ -1,7 +1,7 @@
 """taller.py: la fila de escenas entre Railway y la Mac. Servidor real en 127.0.0.1; el papel de la Mac lo hace la prueba."""
 from pruebas import _entorno
 from pruebas._entorno import Base
-import http.client, importlib.util, json, os, shutil, subprocess, tempfile, threading, time, unittest
+import http.client, importlib.util, json, os, shutil, subprocess, tempfile, threading, time, unittest, urllib.error
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
@@ -205,6 +205,19 @@ class LadoMac(Base):
                 r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={c}:s=180x320:d=0.2:r=15", "-vf", self.m.ACABADO + ",scale=1:1:flags=area,format=rgb24",
                                     "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
                 self.assertLess(max(r[:3]) - min(r[:3]), 8, (c, list(r[:3])))
+
+    def test_sin_blender_solo_recibe_textos(self):
+        with mock.patch.dict(taller._trabajos, {"a" * 24: {"id": "a" * 24, "estado": "espera"}}, clear=True), mock.patch.dict(taller._visto), \
+                mock.patch.object(taller, "clave", return_value="x" * 24):
+            self.assertIsNone(taller.tomar("Mac", espera=0, dibuja=False))
+            self.assertTrue(taller.conectada())
+            self.assertFalse(taller.dibuja())
+
+    def test_una_clave_mala_no_se_guarda(self):
+        with mock.patch.object(self.m, "de_la_carpeta", return_value="https://x.test"), mock.patch.object(self.m.getpass, "getpass", return_value="k" * 30), \
+                mock.patch.object(self.m.Taller, "json", side_effect=urllib.error.HTTPError("", 404, "", {}, None)), mock.patch.object(self.m.subprocess, "run") as run:
+            self.assertRaises(SystemExit, self.m.conectar)
+        run.assert_not_called()
 
     def test_solo_https(self):
         self.assertEqual(self.m.revisar_direccion("algo.up.railway.app"), "https://algo.up.railway.app")

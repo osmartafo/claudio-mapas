@@ -7,9 +7,10 @@ Con el taller abierto, tu Mac hace dos cosas:
 Los lugares con la pareja animada, la voz y el armado siguen en Railway.
 
 1. En Railway: dirección pública para el servicio y la variable `STORY_TALLER_CLAVE` (24 caracteres o más).
-2. En la Mac, una sola vez: `python3 mac/taller_mac.py --conectar`. Pide la dirección y la clave. La clave queda en el Llavero.
-3. Doble clic en `mac/Abrir taller.command` y deja la ventana abierta. Mientras esté abierta la Mac no se duerme sola.
+2. En la Mac, doble clic en `Abrir taller.command`. La primera vez revisa qué falta y pide la clave, que queda en el Llavero.
+   Si macOS no lo deja abrir: Ajustes del Sistema, Privacidad y seguridad, y hasta abajo "Abrir de todos modos".
+3. Deja la ventana abierta. Mientras esté abierta la Mac no se duerme sola.
 
-La Mac necesita Blender, ffmpeg y Claude Code con la sesión iniciada. Si la cierras o se va internet, el video sale igual, hecho en Railway.
+Para escribir necesita Claude Code con la sesión iniciada; para dibujar, Blender y ffmpeg. Si falta algo hace solo lo que puede. Si la cierras o se va internet, el video sale igual, hecho en Railway.
 La Mac solo hace llamadas hacia afuera. Claude corre sin herramientas: solo contesta texto, no puede abrir tus archivos ni correr nada.
 Es para tu propio canal: tu plan de Claude es de uso personal, no para dar servicio a otras personas.

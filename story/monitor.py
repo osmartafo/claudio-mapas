@@ -204,7 +204,7 @@ class _Web(BaseHTTPRequestHandler):
             largo = -1
         que, ident = (partes + ["", ""])[:2]
         if self.command == "GET" and que == "trabajo":
-            return self._json(taller.tomar(self.headers.get("X-Equipo", "")) or {})
+            return self._json(taller.tomar(self.headers.get("X-Equipo", ""), dibuja=self.headers.get("X-Puede") != "texto") or {})
         if self.command == "GET" and que == "modelo":
             ruta = taller.modelo(ident)
             if not ruta:

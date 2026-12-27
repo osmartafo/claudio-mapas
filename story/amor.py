@@ -669,7 +669,7 @@ def escribir(tema, cliente, llamar, aviso=lambda *a: None):
     pareja, forma = elegir(tema)
     elenco = _elenco()
     edad, previas = elegir_edad(tema, pareja, elenco), [g for _, _, g in elenco if g][-6:]
-    sistema = SISTEMA.format(lugares=_menu_lugares(taller.conectada()))
+    sistema = SISTEMA.format(lugares=_menu_lugares(taller.dibuja()))
     pedido = f"IDEA: {tema}\nPAREJA: {PAREJAS[pareja][3]}\nEDAD: los dos son {mundos.EDADES[edad]}. Que se note en su vida, su trabajo y cómo hablan, sin burla ni clichés.\nFORMA: {FORMAS[forma]}"
     if forma == "dos_lados":
         pedido += ' Cuando habla "ex" se refiere a "yo" con el género que le toca.'

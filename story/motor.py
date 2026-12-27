@@ -437,7 +437,7 @@ class Short:
         from . import taller, tres
         tomas = [(m, d, c) for m, d, c, _ in trabajos]
         # con la Mac conectada, ella dibuja en Blender las tomas de objetos mientras aquí se dibujan los lugares con gente
-        de_mac = [t for t in tomas if taller.soportado(t[0]) and not tres.completa(t[2], t[1], FPS_3D)] if taller.conectada() else []
+        de_mac = [t for t in tomas if taller.soportado(t[0]) and not tres.completa(t[2], t[1], FPS_3D)] if taller.dibuja() else []
         hilo = None
         if de_mac:
             def en_la_mac():

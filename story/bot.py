@@ -1655,6 +1655,10 @@ async def avisar_actualizacion(app: Application):
 
 
 async def al_arrancar(app: Application):
+    try:
+        ajustes.solo_mapas_una_vez()  # antes de que el piloto elija tema
+    except OSError:
+        logging.exception("piloto solo de mapas")
     _en_fondo(piloto_ciclo(app))
     _en_fondo(salud_ciclo(app))
     try:

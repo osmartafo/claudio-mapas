@@ -23,7 +23,9 @@ _trabajos = {}       # id -> trabajo
 _textos = {}         # id -> guion por escribir
 RECOGE, ESCRIBE = 40, 300  # segundos para que la Mac tome un guion, y para que lo termine
 MAX_TEXTO = 400_000
-_visto = {"t": 0.0, "equipo": "", "dibuja": True}
+_visto = {"t": 0.0, "equipo": "", "dibuja": True, "estudio": False}
+_encargos = {}       # id -> escena del estudio nuevo (mac/estudio): se dibuja completa en la Mac
+MAX_ENCARGO, OLVIDO, GUARDADOS = 600_000, 900, 12  # tamaño del programa, segundos sin avance para volver a la fila, resultados que se conservan
 
 
 def clave():
@@ -144,12 +146,12 @@ def recibir_texto(ident, texto):
 
 
 # ---------------------------------------------------------------- lado de la Mac (lo llama story/monitor.py)
-def tomar(equipo="", espera=20, dibuja=True):
+def tomar(equipo="", espera=20, dibuja=True, estudio=False):
     """El siguiente trabajo, o None si no hay. Espera un poco para no preguntar a cada rato."""
     fin = time.time() + espera
     with _cond:
         while True:
-            _visto.update(t=time.time(), equipo=re.sub(r"[^\w .-]", "", str(equipo))[:40], dibuja=dibuja)
+            _visto.update(t=time.time(), equipo=re.sub(r"[^\w .-]", "", str(equipo))[:40], dibuja=dibuja, estudio=estudio)
             g = next((x for x in _textos.values() if x["estado"] == "espera"), None)  # primero lo que se escribe: el video espera por eso
             if g:
                 g["estado"] = "escribiendo"
@@ -158,6 +160,9 @@ def tomar(equipo="", espera=20, dibuja=True):
             if t:
                 t["estado"], t["t"] = "dibujando", time.time()
                 return {"id": t["id"], "escena": t["escena"], "fps": t["fps"], "cuadros": t["cuadros"], "ancho": ANCHO, "alto": ALTO}
+            e = _siguiente_encargo() if estudio else None
+            if e:
+                return {k: e[k] for k in ("id", "archivos", "principal", "cuadros", "fps", "ancho", "alto")} | {"que": "estudio"}
             falta = fin - time.time()
             if falta <= 0:
                 return None
@@ -168,10 +173,11 @@ def avance(ident, hechos):
     """False si ese trabajo ya no se necesita (el video se canceló): la Mac lo suelta."""
     with _cond:
         _visto["t"] = time.time()
-        t = _trabajos.get(ident)
+        t = _trabajos.get(ident) or _encargos.get(ident)
         if not t or t["estado"] != "dibujando":
             return False
-        t["hechos"], t["t"] = max(0, min(t["cuadros"], int(hechos))), time.time()
+        total = t["cuadros"] if isinstance(t["cuadros"], int) else len(t["cuadros"])
+        t["hechos"], t["t"] = max(0, min(total, int(hechos))), time.time()
         return True
 
 
@@ -182,6 +188,9 @@ def falla(ident, por):
         t = _trabajos.get(ident)
         if t and t["estado"] == "dibujando":
             _fallo(t, monitor.limpiar(por))
+        e = _encargos.get(ident)
+        if e and e["estado"] == "dibujando":  # aquí no se repite solo: casi siempre es un error de la escena y hay que corregirla
+            e["estado"], e["error"], e["t"] = "falló", monitor.limpiar(por)[:3500], time.time()
 
 
 def modelo(nombre):
@@ -234,3 +243,95 @@ def recibir(ident, flujo, largo):
     if not vigente:  # el video se canceló mientras llegaba
         shutil.rmtree(carpeta, ignore_errors=True)
     return vigente
+
+
+# ---------------------------------------------------------------- estudio: escenas completas en el Blender de la Mac
+def carpeta_estudio():
+    from . import ajustes
+    return os.path.join(ajustes.CARPETA, "estudio")
+
+
+def encargar(d):
+    """Pone en la fila una escena del estudio. d: archivos {nombre: programa}, principal, cuadros [números], fps, ancho, alto. Regresa su id."""
+    a, q = d["archivos"], [int(x) for x in d["cuadros"]]
+    fps, ancho, alto = int(d.get("fps") or 24), int(d.get("ancho") or 1080), int(d.get("alto") or 1920)
+    if not isinstance(a, dict) or not 1 <= len(a) <= 20 or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,40}\.py", str(n)) and isinstance(t, str) for n, t in a.items()):
+        raise ValueError("los programas de la escena no se entienden")
+    if d.get("principal") not in a or sum(len(t) for t in a.values()) > MAX_ENCARGO:
+        raise ValueError("falta el programa principal o pesa demasiado")
+    if not 1 <= len(q) <= 3000 or not all(0 <= x < 100000 for x in q) or not 1 <= fps <= 60 or not (64 <= ancho <= 2160 and 64 <= alto <= 3840):
+        raise ValueError("los números de la escena no se entienden")
+    with _cond:
+        if sum(e["estado"] in ("espera", "dibujando", "recibiendo") for e in _encargos.values()) >= 6:
+            raise ValueError("ya hay seis escenas en la fila")
+        for k in [k for k, e in _encargos.items() if e["estado"] in ("listo", "falló")][:-GUARDADOS]:
+            _encargos.pop(k)
+        e = {"id": secrets.token_hex(12), "archivos": a, "principal": d["principal"], "cuadros": q, "fps": fps, "ancho": ancho, "alto": alto,
+             "estado": "espera", "hechos": 0, "t": time.time(), "vueltas": 0, "error": ""}
+        _encargos[e["id"]] = e
+        _cond.notify_all()
+        return e["id"]
+
+
+def _siguiente_encargo():
+    """Con el candado puesto. Una escena que se quedó a medias (la Mac se durmió) vuelve a la fila una vez."""
+    for e in _encargos.values():
+        if e["estado"] == "dibujando" and time.time() - e["t"] > OLVIDO:
+            e["vueltas"] += 1
+            e["estado"], e["error"] = ("espera", "") if e["vueltas"] < 2 else ("falló", "la Mac dejó de avisar")
+        if e["estado"] == "espera":
+            e["estado"], e["hechos"], e["t"] = "dibujando", 0, time.time()
+            return e
+
+
+def como_va(ident=""):
+    with _cond:
+        e = _encargos.get(ident)
+        r = {"mac": conectada(), "estudio": conectada() and _visto["estudio"]}
+        return dict(r, estado=e["estado"], hechos=e["hechos"], total=len(e["cuadros"]), error=e["error"]) if e else r
+
+
+def recibir_encargo(ident, flujo, largo):
+    """Guarda lo que dibujó la Mac: una imagen si fue un cuadro, un video si fueron varios."""
+    with _cond:
+        _visto["t"] = time.time()
+        e = _encargos.get(ident)
+        if not e or e["estado"] != "dibujando" or not 0 < largo <= MAX_SUBIDA * 4:
+            return False
+        e["estado"], e["t"] = "recibiendo", time.time()
+    c = carpeta_estudio()
+    ruta = os.path.join(c, ident + (".png" if len(e["cuadros"]) == 1 else ".mp4"))
+    try:
+        os.makedirs(c, exist_ok=True)
+        with open(ruta + ".tmp", "wb") as f:
+            while largo > 0:
+                b = flujo.read(min(1 << 20, largo))
+                if not b:
+                    raise ValueError("la subida se cortó")
+                f.write(b)
+                largo -= len(b)
+        with open(ruta + ".tmp", "rb") as f:
+            cabeza = f.read(12)
+        if not (cabeza.startswith(b"\x89PNG") if ruta.endswith(".png") else cabeza[4:8] == b"ftyp"):
+            raise ValueError("lo que llegó no es una imagen ni un video")
+        os.replace(ruta + ".tmp", ruta)
+        viejos = sorted((x for x in os.scandir(c) if x.is_file()), key=lambda x: x.stat().st_mtime)[:-GUARDADOS]
+        for x in viejos:
+            os.remove(x.path)
+        estado, error = "listo", ""
+    except (OSError, ValueError) as err:
+        if os.path.exists(ruta + ".tmp"):
+            os.remove(ruta + ".tmp")
+        estado, error = "falló", str(err)[:300]
+    with _cond:
+        e["estado"], e["error"], e["t"] = estado, error, time.time()
+        e["hechos"] = len(e["cuadros"]) if estado == "listo" else 0
+    return estado == "listo"
+
+
+def resultado_encargo(ident):
+    if re.fullmatch(r"[0-9a-f]{24}", ident or ""):
+        for fin in (".png", ".mp4"):
+            ruta = os.path.join(carpeta_estudio(), ident + fin)
+            if os.path.exists(ruta):
+                return ruta

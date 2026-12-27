@@ -16,9 +16,15 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 CASA = os.path.expanduser("~/Library/Application Support/STORY Taller")
 CONFIG, MODELOS = os.path.join(CASA, "config.json"), os.path.join(CASA, "modelos")
 LLAVERO = "story-taller"
-# acabado de cine: resplandor en las luces, viñeta y grano. Se mezcla en RGB: en YUV la mezcla pinta todo de morado
+# acabado de cine: resplandor en las luces y viñeta, sin grano. Se mezcla en RGB: en YUV la mezcla pinta todo de morado
 ACABADO = ("format=gbrp,split[a][b];[b]curves=all='0/0 0.62/0 1/1',gblur=sigma=16[g];[a][g]blend=all_mode=screen:all_opacity=0.35,"
-           "vignette=PI/5.2,noise=alls=5:allf=t,format=yuv420p")
+           "vignette=PI/5.2,format=yuv420p")
+# El estudio corre programas de animación que manda el bot con la clave. Van encerrados: sin internet, solo escriben en su carpeta
+# temporal y no pueden leer documentos, llaves ni sesiones de esta Mac.
+JAULA = ('(version 1)(allow default)(deny network*)(allow network* (local unix-socket))(deny file-write*)(allow file-write* (subpath (param "TMP")) (subpath "/dev") (subpath (param "CACHE")))'
+         '(deny file-read* (subpath (param "H1")) (subpath (param "H2")) (subpath (param "H3")) (subpath (param "H4")) (subpath (param "H5")) (subpath (param "H6")) (subpath (param "H7")))')
+PRIVADO = ("Documents", "Desktop", "Downloads", ".ssh", ".claude", "Library/Keychains", "Library/Mobile Documents")
+
 
 
 class SinRedireccion(urllib.request.HTTPRedirectHandler):
@@ -95,11 +101,11 @@ class Taller:
     def __init__(self, url, llave):
         self.url, self.llave = url, llave
 
-    def pedir(self, metodo, ruta, datos=None, archivo=None, limite=60):
-        cab = {"X-Taller": self.llave, "X-Equipo": "Mac", "X-Puede": "todo" if blender() and ffmpeg() else "texto"}
+    def pedir(self, metodo, ruta, datos=None, archivo=None, limite=60, tipo="video/mp4"):
+        cab = {"X-Taller": self.llave, "X-Equipo": "Mac", "X-Puede": "estudio" if blender() and ffmpeg() else "texto"}
         if archivo:
             datos = open(archivo, "rb")
-            cab["Content-Length"], cab["Content-Type"] = str(os.path.getsize(archivo)), "video/mp4"
+            cab["Content-Length"], cab["Content-Type"] = str(os.path.getsize(archivo)), tipo
         elif datos is not None:
             datos = json.dumps(datos).encode()
         try:
@@ -175,6 +181,66 @@ class Taller:
                 proc.kill()
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def estudio(self, t):
+        """Dibuja una escena completa del estudio y sube la imagen o el video."""
+        if not re.fullmatch(r"[0-9a-f]{24}", t["id"]) or not all(re.fullmatch(r"[a-z][a-z0-9_]{0,40}\.py", n) for n in t["archivos"]) or t["principal"] not in t["archivos"]:
+            raise ValueError("la escena trae nombres raros")
+        cuadros, tmp, proc, sigue, hechos = [int(q) for q in t["cuadros"]], os.path.realpath(tempfile.mkdtemp(prefix="story-")), None, threading.Event(), {"n": 0}
+
+        def latido():
+            while not sigue.wait(10):
+                try:
+                    if not self.json("POST", "avance/" + t["id"], {"hechos": hechos["n"]}, limite=20).get("sigue") and proc:
+                        hechos["cancelado"] = True
+                        return proc.kill()
+                except (OSError, ValueError):
+                    pass
+        threading.Thread(target=latido, daemon=True).start()
+        try:
+            for n, texto in t["archivos"].items():
+                with open(os.path.join(tmp, n), "w", encoding="utf-8") as f:
+                    f.write(texto)
+            c = os.path.join(tmp, "c")
+            os.makedirs(c)
+            cache = os.path.realpath(subprocess.run(["getconf", "DARWIN_USER_CACHE_DIR"], capture_output=True, text=True).stdout.strip() or tmp)
+            jaula = ["sandbox-exec", "-D", "TMP=" + tmp, "-D", "CACHE=" + cache]
+            for i, p in enumerate(PRIVADO, 1):
+                jaula += ["-D", f"H{i}=" + os.path.realpath(os.path.expanduser("~/" + p))]
+            ambiente = {k: v for k, v in os.environ.items() if not k.startswith(("STORY_", "ANTHROPIC_", "CLAUDE"))}
+            with open(os.path.join(tmp, "pedido.json"), "w", encoding="utf-8") as f:
+                json.dump({"salida": c, "ancho": int(t["ancho"]), "alto": int(t["alto"]), "fps": int(t["fps"]), "cuadros": cuadros}, f)
+            proc = subprocess.Popen(jaula + ["-p", JAULA, blender(), "-b", "--factory-startup", "--offline-mode", "--python-exit-code", "1", "--python", os.path.join(tmp, t["principal"]), "--",
+                                             os.path.join(tmp, "pedido.json")], cwd=tmp, env=dict(ambiente, TMPDIR=tmp), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+            cola = []
+            for linea in proc.stdout:
+                m = re.match(r"CUADRO (\d+)", linea)
+                if m:
+                    hechos["n"] = int(m.group(1))
+                elif linea.strip():
+                    cola = (cola + [linea.rstrip()[:300]])[-24:]
+            if proc.wait() != 0:
+                if hechos.get("cancelado"):
+                    return "cancelada"
+                raise RuntimeError("Blender:\n" + "\n".join(cola)[-3000:])
+            fotos = sorted(os.listdir(c))
+            if len(fotos) != len(cuadros):
+                raise RuntimeError(f"salieron {len(fotos)} cuadros de {len(cuadros)}\n" + "\n".join(cola)[-2500:])
+            sale, tipo = os.path.join(c, fotos[0]), "image/png"
+            if len(fotos) > 1:
+                sale, tipo = os.path.join(tmp, "v.mp4"), "video/mp4"
+                for i, n in enumerate(fotos):
+                    os.rename(os.path.join(c, n), os.path.join(c, f"x{i:05d}.png"))
+                subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-framerate", str(int(t["fps"])), "-i", os.path.join(c, "x%05d.png"), "-c:v", "libx264", "-preset", "medium",
+                                "-crf", "14", "-pix_fmt", "yuv420p", "-movflags", "+faststart", sale], check=True, capture_output=True)
+            sigue.set()
+            self.json("PUT", "estudio/" + t["id"], archivo=sale, limite=600, tipo=tipo)
+            return "lista"
+        finally:
+            sigue.set()
+            if proc and proc.poll() is None:
+                proc.kill()
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def escribir(self, t):
         if not re.fullmatch(r"[0-9a-f]{24}", t["id"]):
             raise ValueError("el trabajo trae números raros")
@@ -195,6 +261,10 @@ class Taller:
                 espera = 3
                 if t and t.get("que") == "texto":
                     self.escribir(t)
+                elif t and t.get("que") == "estudio":
+                    ini = time.time()
+                    print(time.strftime("%H:%M"), f"estudio: {len(t['cuadros'])} cuadros", flush=True)
+                    print(time.strftime("%H:%M"), "estudio:", self.estudio(t), f"en {time.time() - ini:.0f} s", flush=True)
                 elif t:
                     ini = time.time()
                     print(time.strftime("%H:%M"), f"dibujando una escena de {t['cuadros']} cuadros", flush=True)
@@ -220,7 +290,7 @@ class Taller:
     def avisar(self, t, por):
         if t and t.get("id"):
             try:
-                self.json("POST", "falla/" + str(t["id"]), {"por": por[:300]}, limite=20)
+                self.json("POST", "falla/" + str(t["id"]), {"por": por[:3000]}, limite=20)
             except (OSError, ValueError):
                 pass
 

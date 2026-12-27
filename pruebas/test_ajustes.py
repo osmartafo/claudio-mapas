@@ -40,6 +40,15 @@ class Estilo(Base):
 
 
 class Piloto(Base):
+    def test_solo_mapas_se_aplica_una_vez_y_respeta_los_botones(self):
+        ajustes.fijar_piloto(activo=True, por_dia=3, secciones=["amor", "terror"])
+        self.assertTrue(ajustes.solo_mapas_una_vez())
+        p = ajustes.piloto()
+        self.assertEqual((p["secciones"], p["activo"], p["por_dia"]), (["mapas"], True, 3))
+        ajustes.fijar_piloto(secciones=["mapas", "amor"])
+        self.assertFalse(ajustes.solo_mapas_una_vez())
+        self.assertEqual(ajustes.piloto()["secciones"], ["mapas", "amor"])
+
     def test_valores_por_defecto(self):
         p = ajustes.piloto()
         self.assertFalse(p["activo"])

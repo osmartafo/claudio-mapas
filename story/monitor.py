@@ -204,13 +204,15 @@ class _Web(BaseHTTPRequestHandler):
             largo = -1
         que, ident = (partes + ["", ""])[:2]
         if self.command == "GET" and que == "trabajo":
-            return self._json(taller.tomar(self.headers.get("X-Equipo", ""), dibuja=self.headers.get("X-Puede") != "texto") or {})
-        if self.command == "GET" and que == "modelo":
-            ruta = taller.modelo(ident)
+            return self._json(taller.tomar(self.headers.get("X-Equipo", ""), dibuja=self.headers.get("X-Puede") != "texto", estudio=self.headers.get("X-Puede") == "estudio") or {})
+        if self.command == "GET" and que == "estudio":
+            return self._json(taller.como_va(ident))
+        if self.command == "GET" and que in ("modelo", "hecho"):
+            ruta = taller.modelo(ident) if que == "modelo" else taller.resultado_encargo(ident)
             if not ruta:
                 return self._json({"error": "no existe"}, 404)
             self.send_response(200)
-            self.send_header("Content-Type", "model/gltf-binary")
+            self.send_header("Content-Type", {".png": "image/png", ".mp4": "video/mp4"}.get(ruta[-4:], "model/gltf-binary"))
             self.send_header("Content-Length", str(os.path.getsize(ruta)))
             self.end_headers()
             with open(ruta, "rb") as f:
@@ -220,6 +222,15 @@ class _Web(BaseHTTPRequestHandler):
             self.close_connection = True  # si se rechaza a medias, lo que falte por llegar no se lee como otra petición
             ok = taller.recibir(ident, self.rfile, largo)
             return self._json({"ok": ok}, 200 if ok else 409)
+        if self.command == "PUT" and que == "estudio":
+            self.close_connection = True
+            ok = taller.recibir_encargo(ident, self.rfile, largo)
+            return self._json({"ok": ok}, 200 if ok else 409)
+        if self.command == "POST" and que == "encargo" and 0 < largo <= 2 * taller.MAX_ENCARGO:
+            try:
+                return self._json({"id": taller.encargar(json.loads(self.rfile.read(largo)))})
+            except (ValueError, TypeError, KeyError, AttributeError) as err:
+                return self._json({"error": str(err)[:200]}, 400)
         if self.command == "POST" and que in ("avance", "falla") and 0 <= largo <= 4000:
             try:
                 d = json.loads(self.rfile.read(largo) or b"{}")

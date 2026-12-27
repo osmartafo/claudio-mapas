@@ -231,5 +231,79 @@ class LadoMac(Base):
             self.assertRaises(ValueError, t.hacer, dict({"id": "a" * 24, "cuadros": 5, "fps": 15, "ancho": 720, "alto": 1280, "escena": {}}, **malo))
 
 
+class Estudio(ConServidor):
+    """Escenas completas hechas en el Blender de la Mac. El cliente es el de verdad; Blender lo imita un programa corto."""
+    PEDIDO = {"archivos": {"escena.py": "print(1)"}, "principal": "escena.py", "cuadros": [7], "ancho": 108, "alto": 192}
+
+    def setUp(self):
+        super().setUp()
+        taller._encargos.clear(); self.addCleanup(taller._encargos.clear)
+        p = mock.patch.object(taller, "carpeta_estudio", return_value=os.path.join(self.dir, "estudio")); p.start(); self.addCleanup(p.stop)
+        s = importlib.util.spec_from_file_location("taller_mac", "mac/taller_mac.py")
+        self.m = importlib.util.module_from_spec(s); s.loader.exec_module(self.m)
+        self.mac = self.m.Taller(f"http://127.0.0.1:{self.srv.server_address[1]}", CLAVE)
+
+    def encarga(self, **k):
+        r, d = self.pedir("POST", "/taller/encargo", json.dumps(dict(self.PEDIDO, **k)))
+        self.assertEqual(r, 200, d)
+        return d["id"]
+
+    def test_solo_con_clave_y_con_datos_sanos(self):
+        self.assertEqual(self.pedir("POST", "/taller/encargo", json.dumps(self.PEDIDO), clave="otra")[0], 404)
+        for malo in ({"archivos": {"../x.py": ""}}, {"principal": "no.py"}, {"cuadros": []}, {"ancho": 9999}, {"archivos": {"escena.py": "x" * (taller.MAX_ENCARGO + 1)}}):
+            self.assertEqual(self.pedir("POST", "/taller/encargo", json.dumps(dict(self.PEDIDO, **malo)))[0], 400, list(malo))
+
+    def test_un_taller_viejo_no_lo_recibe(self):
+        self.encarga()
+        self.assertIsNone(taller.tomar("Mac", espera=0))
+        self.assertEqual(taller.tomar("Mac", espera=0, estudio=True)["que"], "estudio")
+
+    def test_si_la_mac_se_duerme_vuelve_a_la_fila_una_vez(self):
+        i = self.encarga()
+        for _ in range(2):
+            self.assertEqual(taller.tomar("Mac", espera=0, estudio=True)["id"], i)
+            taller._encargos[i]["t"] -= taller.OLVIDO + 1
+        self.assertIsNone(taller.tomar("Mac", espera=0, estudio=True))
+        self.assertEqual(taller.como_va(i)["estado"], "falló")
+
+    def test_la_falla_trae_el_error_y_un_archivo_raro_no_entra(self):
+        i = self.encarga(); taller.tomar("Mac", espera=0, estudio=True)
+        self.assertTrue(self.pedir("POST", "/taller/falla/" + i, json.dumps({"por": "NameError: linea 3"}))[1]["ok"])
+        self.assertIn("NameError", self.pedir("GET", "/taller/estudio/" + i)[1]["error"])
+        i = self.encarga(); taller.tomar("Mac", espera=0, estudio=True)
+        self.assertEqual(self.pedir("PUT", "/taller/estudio/" + i, b"no soy imagen")[0], 409)
+        self.assertIsNone(taller.resultado_encargo(i))
+
+    @unittest.skipUnless(shutil.which("sandbox-exec"), "solo en Mac")
+    def test_ida_y_vuelta_encerrado(self):
+        falso = os.path.join(self.dir, "blender")
+        with open(falso, "w") as f:  # intenta salir de su carpeta, a internet y a los documentos; luego dibuja
+            f.write("""#!/usr/bin/python3
+import json, os, socket, struct, sys, zlib
+d = json.load(open(sys.argv[-1]))
+for prueba in (lambda: open(os.path.expanduser("~/no_debe_existir_taller"), "w"), lambda: os.listdir(os.path.expanduser("~/.ssh")), lambda: socket.create_connection(("127.0.0.1", %d), 2)):
+    try:
+        prueba(); print("SE SALIO"); sys.exit(3)
+    except OSError:
+        pass
+c = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b))
+for i, q in enumerate(d["cuadros"]):
+    w, h = d["ancho"], d["alto"]
+    open(os.path.join(d["salida"], "%%05d.png" %% q), "wb").write(b"\\x89PNG\\r\\n\\x1a\\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress((b"\\0" + b"\\x80" * 3 * w) * h)) + c(b"IEND", b""))
+    print("CUADRO", i + 1, flush=True)
+""" % self.srv.server_address[1])
+        os.chmod(falso, 0o755)
+        with mock.patch.object(self.m, "blender", return_value=falso):
+            for cuadros, cabeza in (([7], b"\x89PNG"), ([1, 2, 3], None)):
+                i = self.encarga(cuadros=cuadros)
+                self.assertEqual(self.mac.estudio(self.mac.json("GET", "trabajo")), "lista")
+                e = self.pedir("GET", "/taller/estudio/" + i)[1]
+                self.assertEqual((e["estado"], e["hechos"], e["estudio"]), ("listo", len(cuadros), True))
+                with self.mac.pedir("GET", "hecho/" + i) as r:
+                    b = r.read()
+                self.assertTrue(b.startswith(cabeza) if cabeza else b[4:8] == b"ftyp")
+        self.assertFalse(os.path.exists(os.path.expanduser("~/no_debe_existir_taller")))
+
+
 if __name__ == "__main__":
     unittest.main()

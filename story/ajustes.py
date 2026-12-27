@@ -116,6 +116,19 @@ def fijar_piloto(**cambios):
         return p
 
 
+def solo_mapas_una_vez():
+    """Pedido del dueño (27 dic 2026): el piloto hace puros mapas hasta que las otras secciones estén rehechas. Se aplica una sola vez;
+    después manda lo que marque en los botones."""
+    with _candado:
+        d = _leer()
+        if "solo_mapas" in d.get("una_vez", []):
+            return False
+        d["una_vez"] = d.get("una_vez", []) + ["solo_mapas"]
+        d["piloto"] = dict(PILOTO_BASE, **dict(d.get("piloto", {}), secciones=["mapas"]))
+        _escribir(d)
+        return True
+
+
 def temas_hechos():
     return list(_leer().get("temas", []))
 

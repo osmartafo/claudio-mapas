@@ -65,9 +65,21 @@ function camara(q, u, t) {
   if (q.foco === 'celular' && T !== 'general') luzCel.intensity *= .6;
 }
 
+// Abrazados: cada quien pone la cabeza del lado del hombro del otro, lo justo para su estatura, su cuerpo y su pelo. Sin esto se atraviesan.
+const PELO = { rizado: .160, largo: .136, chongo: .134, corto: .132, calvo: .120 };
+function sinChocar(puestos) {
+  const [a, b] = puestos, falta = PELO[a.p.o.corte] + PELO[b.p.o.corte], va = new THREE.Vector3(), vb = new THREE.Vector3(), grueso = ((a.p.o.cuerpo || 1) + (b.p.o.cuerpo || 1)) / 2 - 1;
+  const pon = k => { for (const { p, x, e } of puestos) { const c = Math.cos(x.rot), s = Math.sin(x.rot), l = .085 * k, f = Math.max(0, .16 * grueso) * k; p.raiz.position.x = x.p[0] - c * l - s * f; p.raiz.position.z = x.p[1] + s * l - c * f;
+      p.poner(Object.assign({}, e, { tz: (e.tz || 0) + .15 * k, nz: (e.nz || 0) + .10 * k }), x.T, x.ex); p.raiz.updateMatrixWorld(true); }
+    a.p.cabeza.localToWorld(va.set(0, .178, .018)); b.p.cabeza.localToWorld(vb.set(0, .178, .018)); return va.distanceTo(vb) - falta; };
+  if (pon(0) >= 0) return; let m = 0, n = 1; if (pon(1) < 0) return; for (let i = 0; i < 9; i++) { const k = (m + n) / 2; if (pon(k) < 0) m = k; else n = k; } pon(n);
+}
+
 window.cuadro = async (u) => {
   const [ta, tb] = def._tramo || [0, 1], d = def._dur || 4, D = d / (tb - ta), t = u * d, ts = ta * D + t, T = ts + (def._t0 || 0) + 20, q = ACCIONES[def.accion] ? ACCIONES[def.accion](ts, D, L, def.habla) : {};
-  for (const n of ['yo', 'ex']) { const p = gente[n], x = q[n]; if (!p || !x) continue; p.raiz.position.set(x.p[0], def.mundo === 'calle' && Math.abs(x.p[0]) > 2.05 ? .165 : 0, x.p[1]); p.raiz.rotation.y = x.rot; const e = Object.assign({}, x.pose); if (x.ex.ny !== undefined) e.ny = (e.ny || 0) + x.ex.ny; if (e.alto === undefined) e.alto = .9; p.poner(e, T, x.ex); if (x.ex.velo !== undefined) { p.raiz.visible = x.ex.velo > .01; p.raiz.traverse(m => { if (m.isMesh) m.material.opacity = x.ex.velo; }); } }
+  const puestos = [];
+  for (const n of ['yo', 'ex']) { const p = gente[n], x = q[n]; if (!p || !x) continue; p.raiz.position.set(x.p[0], def.mundo === 'calle' && Math.abs(x.p[0]) > 2.05 ? .165 : 0, x.p[1]); p.raiz.rotation.y = x.rot; const e = Object.assign({}, x.pose); if (x.ex.ny !== undefined) e.ny = (e.ny || 0) + x.ex.ny; if (e.alto === undefined) e.alto = .9; if (e.alto < .7) { const f = (def.mundo === 'malecon' ? .06 : 0) + .16 * Math.max(0, (p.o.cuerpo || 1) - 1); p.raiz.position.x += Math.sin(x.rot) * f; p.raiz.position.z += Math.cos(x.rot) * f; } p.poner(e, T, x.ex); x.T = T; puestos.push({ p, x, e }); if (x.ex.velo !== undefined) { p.raiz.visible = x.ex.velo > .01; p.raiz.traverse(m => { if (m.isMesh) m.material.opacity = x.ex.velo; }); } }
+  if (puestos.length === 2 && (def.accion === 'abrazo' || def.accion === 'bailan')) sinChocar(puestos);
   cam.updateProjectionMatrix(); camara(q, u, t); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); L.tic(T, cam, d);
   const c = q.yo ? q.yo.p : [L.anclas.parados.x, L.anclas.parados.z]; sol.target.position.set(c[0], .6, c[1]); sol.position.copy(sol.target.position).add(sol.userData.d); esc.updateMatrixWorld(true);
   if (L.reflejo) { rend.shadowMap.autoUpdate = true; L.reflejo.dibujar(rend, esc, cam, T); }

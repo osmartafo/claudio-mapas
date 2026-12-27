@@ -111,6 +111,8 @@ REPARTO = {
     "mujer_joven":       ["KVJNlB9xei0FCE8ekWnI", "spPXlKT5a4JMfbhPRAzA", "EXAVITQu4vr4xnSDxMaL"],
     "mujer_joven_b":     ["spPXlKT5a4JMfbhPRAzA", "JYyJjNPfmNJdaby8LdZs", "XrExE9yKIg1WjnnlVkGX"],
     "mujer_madura":      ["z1ngDYs2H24Xsd8ts3az", "hHjbwzYZW17oh0p05AKv", "XrExE9yKIg1WjnnlVkGX"],
+    "hombre_maduro_b":   ["LnGOA2SxH2fX1e1iNzEp", "tBkfgTXKnmHoYewBvh7e", "JBFqnCBsd6RMkjVDRZzb"],
+    "mujer_madura_b":    ["hHjbwzYZW17oh0p05AKv", "XrExE9yKIg1WjnnlVkGX", "EXAVITQu4vr4xnSDxMaL"],
     "nino":              ["kKcRoM4gR6HLJt6Zupbs", "pC0w7bOSDTlgiOCrNBX3", "tBkfgTXKnmHoYewBvh7e"],
 }
 EXTRA = os.environ.get("STORY_REPARTO")  # JSON opcional {"mujer_joven": ["id", ...]} para cambiar el reparto sin tocar código

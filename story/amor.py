@@ -338,6 +338,11 @@ _PISTAS = (  # la idea ya dice qué pareja es
     ("dos_mujeres", r"\bdos (?:mujeres|chavas|amigas|muchachas|novias|chicas)\b|\bsafic|\blesbian|\bella y su (?:ex ?)?novia\b|\blas dos\b"),
     ("dos_hombres", r"\bdos (?:hombres|chavos|amigos|muchachos|novios|chicos)\b|\bgays?\b|\bel y su (?:ex ?)?novio\b"),
 )
+_PISTAS_EDAD = (  # y a veces también la edad
+    ("mayor", r"\babuel[oa]s?\b|\bancian[oa]s?\b|\bviejit[oa]s?\b|\bjubilad[oa]s?\b|\b(?:sesenta|setenta|ochenta|[6-8]\d) anos de edad\b|\btercera edad\b"),
+    ("maduro", r"\bcuarenton|\bcincuenton|\bdivorciad[oa]s?\b|\b(?:veinte|veinticinco|2\d) anos de casad"),
+    ("joven", r"\bprepa\b|\buniversidad\b|\buniversitari|\bjovenes\b|\badolescen"),
+)
 
 
 def _plano(texto):
@@ -357,6 +362,39 @@ def _historial():
         except (OSError, ValueError, AttributeError):
             continue
     return sorted(salida, key=lambda x: x[0])
+
+
+def _elenco():
+    """Las parejas de los cortos ya hechos, del más viejo al más nuevo: (tipo, edad, cómo se veían)."""
+    from . import anticopia
+    salida = []
+    for ruta in anticopia._specs_publicados():
+        try:
+            with open(ruta, encoding="utf-8") as f:
+                s = json.load(f)
+            if s.get("modo") != "amor" or not s.get("pareja"):
+                continue
+            g = s.get("gente") or next((x["gente"] for x in s.get("sets", {}).values() if x.get("gente") and x.get("momento") == "antes"), None)
+            salida.append((os.path.getmtime(ruta), s["pareja"], s.get("edad") or "joven", g if g and g.get("yo") and g.get("ex") else None))
+        except (OSError, ValueError, AttributeError, TypeError):
+            continue
+    return [x[1:] for x in sorted(salida, key=lambda x: x[0])]
+
+
+def elegir_edad(tema, pareja, elenco):
+    """La edad que diga la idea, o la que lleva más tiempo sin salir en ese tipo de pareja. Cada tipo empieza en una distinta."""
+    limpio = _plano(tema)
+    pedida = next((e for e, patron in _PISTAS_EDAD if re.search(patron, limpio)), None)
+    if pedida:
+        return pedida
+    edades, vistas = list(mundos.EDADES), [e for p, e, _ in elenco if p == pareja]
+    k = list(PAREJAS).index(pareja) % len(edades)
+    return min(edades[k:] + edades[:k], key=lambda e: max((i for i, v in enumerate(vistas) if v == e), default=-1))
+
+
+def _voz(voz, edad):
+    """La voz va con la edad de quien se ve."""
+    return voz if edad == "joven" else voz.replace("mujer_joven", "mujer_madura").replace("hombre_joven", "hombre_maduro")
 
 
 def elegir(tema):
@@ -603,22 +641,22 @@ def escenas(lineas):
     return salida
 
 
-def armar(datos, pareja, forma, tema=""):
+def armar(datos, pareja, forma, tema="", edad="joven", previas=()):
     """El spec completo del corto a partir de lo que escribió la IA. No gasta llamadas."""
     lineas = normalizar(datos)
     if len(lineas) < 8:
         raise ValueError("El guionista no devolvió el corto completo. Intenta de nuevo.")
-    yo, ex, _, _ = PAREJAS[pareja]
+    yo, ex = (_voz(v, edad) for v in PAREJAS[pareja][:2])
     for i, l in enumerate(lineas):  # aire entre frases, y un silencio más largo antes de la que rompe
         l["emocion"] = True
         l["pausa"] = 1.0 if i == len(lineas) - 2 else 0.6 if l["texto"].endswith("?") else 0.32
-    gente = mundos.pareja(pareja, datos.get("titulo") or tema)
+    gente = mundos.pareja(pareja, datos.get("titulo") or tema, edad, previas)
     sets = sets_de(lineas, gente)
     personajes = [{"id": "yo", "nombre": "Yo", "voz": yo}]
     if any(l["quien"] == "ex" for l in lineas):
         personajes.append({"id": "ex", "nombre": "Ex", "voz": ex})
     return {"titulo": str(datos.get("titulo") or tema or "Lo que quedó")[:90], "descripcion": str(datos.get("descripcion") or ""),
-            "genero": "amor", "modo": "amor", "formato": "vertical", "pareja": pareja, "forma": forma, "objeto": datos.get("objeto"),
+            "genero": "amor", "modo": "amor", "formato": "vertical", "pareja": pareja, "edad": edad, "gente": gente, "forma": forma, "objeto": datos.get("objeto"),
             "personajes": personajes, "voces": {p["id"]: p["voz"] for p in personajes}, "lineas": lineas,
             "guion": " ".join(l["texto"] for l in lineas), "sets": sets, "escenas": escenas(lineas),
             "cierre": {"tipo": "reflexion", "texto": str(datos.get("reflexion") or "").strip()}}
@@ -629,8 +667,10 @@ def escribir(tema, cliente, llamar, aviso=lambda *a: None):
     la revisión en código (cuatro llamadas). Hay una quinta solo si aún queda algo grave."""
     from . import cerebros, humano, taller
     pareja, forma = elegir(tema)
+    elenco = _elenco()
+    edad, previas = elegir_edad(tema, pareja, elenco), [g for _, _, g in elenco if g][-6:]
     sistema = SISTEMA.format(lugares=_menu_lugares(taller.conectada()))
-    pedido = f"IDEA: {tema}\nPAREJA: {PAREJAS[pareja][3]}\nFORMA: {FORMAS[forma]}"
+    pedido = f"IDEA: {tema}\nPAREJA: {PAREJAS[pareja][3]}\nEDAD: los dos son {mundos.EDADES[edad]}. Que se note en su vida, su trabajo y cómo hablan, sin burla ni clichés.\nFORMA: {FORMAS[forma]}"
     if forma == "dos_lados":
         pedido += ' Cuando habla "ex" se refiere a "yo" con el género que le toca.'
     aviso("Buscando qué vale la pena contar")
@@ -678,6 +718,6 @@ def escribir(tema, cliente, llamar, aviso=lambda *a: None):
         except Exception as err:  # el borrador sirve: no se tira lo ya pagado
             print("No se pudo pulir el corto de amor:", err)
             break
-    spec = armar(datos, pareja, forma, tema)
+    spec = armar(datos, pareja, forma, tema, edad, previas)
     spec["revision"], spec["contenido"], spec["cerebros"] = malo, contenido, juicio
     return spec

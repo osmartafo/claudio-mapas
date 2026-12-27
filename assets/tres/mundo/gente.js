@@ -48,7 +48,7 @@ function cabeza(o, piel) {
     const alto = (o.corte === 'corto' ? 1.03 + 0.13 * lim(y * 1.6 - 0.35) * (0.6 + 0.6 * lim(z + 0.5)) : o.corte === 'rizado' ? 1.32 : 1.10) + mecha, f = entre(0.88, alto, k);
     q.setXYZ(i, x * r * f * 0.95, y * r * f * 1.05, z * r * f * 1.02);
   }
-  casco.computeVertexNormals(); g.add(new THREE.Mesh(casco, pelo));
+  casco.computeVertexNormals(); if (o.corte !== 'calvo') g.add(new THREE.Mesh(casco, pelo));
   const cola = new THREE.Group(); g.add(cola);
   if (o.corte === 'largo') {
     const m = new THREE.CylinderGeometry(0.100, 0.075, 0.34, 36, 14, true, PI * 0.42, PI * 1.16), w = m.attributes.position;
@@ -58,6 +58,15 @@ function cabeza(o, piel) {
   } else if (o.corte === 'chongo') {
     const k = new THREE.Mesh(new THREE.SphereGeometry(0.056, 20, 16), pelo); k.position.set(0, 0.112, -0.085); k.scale.set(1.1, 0.95, 1); cola.add(k);
   }
+  if (o.lentes) {  // armazón delgado: dos aros, puente y patitas hasta la oreja
+    const m = mat('#1C1714', { rim: 0.4 }), tubo = (a, b) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), k = new THREE.Mesh(new THREE.CylinderGeometry(0.0021, 0.0021, A.distanceTo(B), 6), m); k.position.copy(A).lerp(B, 0.5); k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); g.add(k); };
+    for (const s of [-1, 1]) { const a = new THREE.Mesh(new THREE.TorusGeometry(0.0300, 0.0025, 8, 32), m); a.scale.y = 0.86; a.position.set(s * 0.043, 0.008, 0.123); a.rotation.y = s * 0.22; g.add(a); tubo([s * 0.072, 0.014, 0.115], [s * 0.108, 0.006, 0.002]); }
+    tubo([-0.014, 0.012, 0.1285], [0.014, 0.012, 0.1285]);
+  }
+  if (o.edad === 'mayor') {  // surcos suaves junto a la boca y bajo los ojos
+    const m = mat('#' + new THREE.Color(o.piel).multiplyScalar(0.62).getHexString(), { rim: 0 });
+    for (const s of [-1, 1]) { const c = new THREE.CatmullRomCurve3([[0.026, -0.030, 0.1115], [0.041, -0.050, 0.1005], [0.044, -0.072, 0.0890]].map(q => new THREE.Vector3(s * q[0], q[1], q[2]))); g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 12, 0.0014, 6), m)); }
+  }
   g.traverse(n => { if (n.isMesh) n.castShadow = true; });
   return { g, ojos, boca, dentro, cola };
 }
@@ -66,11 +75,11 @@ const cortes = new Map();
 export function crearPersona(o) {
   o = Object.assign({ hombre: false, piel: '#C98F6B', pelo: '#20130E', corte: 'largo', arriba: '#B5533C', abajo: '#2B3550', zapato: '#E8E2D8', alto: 1 }, o);
   const piel = mat(o.piel, { rim: 0.35 }), tela = mat(o.arriba, { rim: 0.55 }), panta = mat(o.abajo, { rim: 0.4 }), zap = mat(o.zapato, { rim: 0.2 });
-  const h = o.hombre, raiz = new THREE.Group(), caderas = new THREE.Group(), torso = new THREE.Group(), cuello = new THREE.Group(); raiz.add(caderas);
+  const h = o.hombre, gr = o.cuerpo || 1, gm = 1 + (gr - 1) * 0.55, raiz = new THREE.Group(), caderas = new THREE.Group(), torso = new THREE.Group(), cuello = new THREE.Group(); raiz.add(caderas);
   const M = (g, m) => { const k = new THREE.Mesh(g, m); k.castShadow = true; return k; };
   torso.position.y = 0.05; caderas.add(torso); caderas.position.y = H.cadera;
   const HB = [h ? 0.160 : 0.138, H.hombro - 0.060], brazos = [], piernas = [], ABRE = 0.85, SEP = 0.10;
-  const reg = M(new THREE.SphereGeometry(0.1, 20, 14), panta); reg.scale.set(1.2, 0.8, 0.80); reg.position.set(0, -0.060, 0.012); caderas.add(reg);
+  const reg = M(new THREE.SphereGeometry(0.1, 20, 14), panta); reg.scale.set(1.2 * gr, 0.8, 0.80 * gr); reg.position.set(0, -0.060, 0.012); caderas.add(reg);
   cuello.position.set(0, 0.462, 0.004); torso.add(cuello);
   const ck = M(new THREE.CylinderGeometry(h ? 0.049 : 0.040, h ? 0.058 : 0.050, 0.15, 18), piel); ck.position.y = 0.028; cuello.add(ck);
   const cab = cabeza(o, piel); cab.g.position.set(0, 0.178, 0.018); const giraCab = new THREE.Group(); giraCab.add(cab.g); cuello.add(giraCab);
@@ -82,19 +91,20 @@ export function crearPersona(o) {
     const su = M(new THREE.CapsuleGeometry(0.043, 0.115, 4, 16).rotateX(PI / 2).scale(1, 0.32, 1), mat('#2A2624', { rim: 0 })); su.position.set(0, -0.036, 0.040); pie.add(su); piernas.push({ l, rod, pie });
   }
   // la ropa: suéter que cae sobre la cadera y pantalón, cada uno de una pieza
-  const T0 = H.cadera + 0.05, PT = h ? [[-0.10, 0.172], [-0.04, 0.170], [0.10, 0.150], [0.22, 0.158], [0.33, 0.172], [0.39, 0.160], [0.43, 0.118], [0.465, 0.070], [0.50, 0.060]] : [[-0.12, 0.184], [-0.05, 0.176], [0.07, 0.137], [0.14, 0.126], [0.26, 0.146], [0.34, 0.144], [0.39, 0.128], [0.43, 0.090], [0.46, 0.058], [0.49, 0.050]];
-  const br = s => { const A = [s * HB[0], T0 + HB[1], 0], d = [s * Math.sin(ABRE), -Math.cos(ABRE), 0], q = l => [A[0] + d[0] * l, A[1] + d[1] * l, 0]; return { A, d, C: q(H.brazo), M: q(H.brazo + H.ante - 0.035) }; }, BR = [br(-1), br(1)], rb = h ? [0.055, 0.047, 0.037] : [0.049, 0.040, 0.032];
+  const T0 = H.cadera + 0.05, PT = h ? [[-0.10, 0.172], [-0.04, 0.170], [0.10, 0.150], [0.22, 0.158], [0.33, 0.172], [0.39, 0.160], [0.43, 0.118], [0.465, 0.070], [0.50, 0.060]] : [[-0.12, 0.184], [-0.05, 0.176], [0.07, 0.137], [0.14, 0.126], [0.26, 0.146], [0.34, 0.144], [0.39, 0.128], [0.43, 0.090], [0.46, 0.058], [0.49, 0.050]]; for (const q of PT) q[1] *= entre(gr, 1, suave((q[0] - 0.26) / 0.16));
+  const br = s => { const A = [s * HB[0], T0 + HB[1], 0], d = [s * Math.sin(ABRE), -Math.cos(ABRE), 0], q = l => [A[0] + d[0] * l, A[1] + d[1] * l, 0]; return { A, d, C: q(H.brazo), M: q(H.brazo + H.ante - 0.035) }; }, BR = [br(-1), br(1)], rb = (h ? [0.055, 0.047, 0.037] : [0.049, 0.040, 0.032]).map(r => r * gm);
   const fs = p => { const y = p[1] - T0, busto = h ? 0 : 0.020 * Math.exp(-((y - 0.265) ** 2) / 0.0042) * lim(p[2] * 12), R = perfil(PT, y) + 0.0016 * Math.sin(y * 62 + p[0] * 24 + p[2] * 15) * suave((0.14 - y) * 6); let d = (Math.hypot(p[0], (p[2] - busto) / ((h ? 0.70 : 0.74) + 0.09 * suave((0.10 - y) * 7))) - R) * 0.82; d = Math.max(d, -y - (h ? 0.10 : 0.12), y - 0.482);
     for (const b of BR) { const e = Math.hypot(p[0] - b.C[0], p[1] - b.C[1], p[2]), k = 0.0017 * Math.sin((p[0] * b.d[0] + p[1] * b.d[1]) * 95 + p[2] * 40) * Math.exp(-e * e / 0.006); d = une(d, une(capsula(p, b.A, b.C, rb[0], rb[1]), capsula(p, b.C, b.M, rb[1], rb[2]), 0.02) + k, 0.055); } return d; };
   const LG = [-1, 1].map(s => { const A = [s * 0.080, H.cadera - 0.03, 0], d = [s * Math.sin(SEP), -Math.cos(SEP), 0], q = l => [A[0] + d[0] * l, A[1] + d[1] * l, 0]; return { A, d, C: q(H.muslo), M: q(H.muslo + H.pierna - 0.045) }; }), ancho = o.falda ? 1.25 : 1;
-  const fp = p => { const y = p[1] - H.cadera; let d = (Math.hypot(p[0], p[2] / 0.76) - perfil([[-0.12, 0.10], [-0.03, h ? 0.142 : 0.152], [0.03, h ? 0.128 : 0.126], [0.06, 0.108]], y)) * 0.82; d = Math.max(d, y - 0.050, -y - 0.10); for (const b of LG) { const k = 0.0020 * Math.sin(p[1] * 70 + p[0] * 45 + p[2] * 30) * (Math.exp(-((p[1] - 0.47) ** 2) / 0.004) + suave((0.22 - p[1]) * 9)); d = une(d, une(capsula(p, b.A, b.C, h ? 0.079 : 0.081, 0.057 * ancho), capsula(p, b.C, b.M, 0.057 * ancho, (h ? 0.050 : 0.043) * ancho), 0.03) + k, 0.030); } return d; };
+  const fp = p => { const y = p[1] - H.cadera; let d = (Math.hypot(p[0], p[2] / 0.76) - gr * perfil([[-0.12, 0.10], [-0.03, h ? 0.142 : 0.152], [0.03, h ? 0.128 : 0.126], [0.06, 0.108]], y)) * 0.82; d = Math.max(d, y - 0.050, -y - 0.10); for (const b of LG) { const k = 0.0020 * Math.sin(p[1] * 70 + p[0] * 45 + p[2] * 30) * (Math.exp(-((p[1] - 0.47) ** 2) / 0.004) + suave((0.22 - p[1]) * 9)); d = une(d, une(capsula(p, b.A, b.C, (h ? 0.079 : 0.081) * gm, 0.057 * ancho * gm), capsula(p, b.C, b.M, 0.057 * ancho * gm, (h ? 0.050 : 0.043) * ancho), 0.03) + k, 0.030); } return d; };
   const proy = (p, b) => { const u = [p[0] - b.A[0], p[1] - b.A[1], p[2]], a = u[0] * b.d[0] + u[1] * b.d[1]; return [a, Math.hypot(u[0] - a * b.d[0], u[1] - a * b.d[1], u[2])]; };
   const HU = [caderas, torso, brazos[0].a, brazos[0].codo, brazos[1].a, brazos[1].codo, piernas[0].l, piernas[0].rod, piernas[1].l, piernas[1].rod];
   const ps = p => { const y = p[1] - T0, i = p[0] < 0 ? 0 : 1, [a, r] = proy(p, BR[i]), w = suave((a + 0.045) / 0.11) * (1 - suave((r - rb[0] * 1.15) / (rb[0] * 1.0))), c = suave((a - H.brazo + 0.05) / 0.10) * w, cd = (1 - suave((y + 0.03) / 0.14)) * (1 - w); return [[1, (1 - w) - cd], [0, cd], [2 + i * 2, w - c], [3 + i * 2, c]]; };
   const pp = p => { const D = suave((p[0] + 0.018) / 0.036), r = []; let resto = 1; LG.forEach((b, i) => { const lado = i ? D : 1 - D, [a] = proy(p, b), w = suave((a + 0.05) / 0.15) * lado, k = suave((a - H.muslo + 0.055) / 0.11) * w; resto -= w; r.push([6 + i * 2, w - k], [7 + i * 2, k]); }); return [[0, Math.max(0, resto)], ...r]; };
-  const clave = JSON.stringify([h, !!o.falda]); if (!cortes.has(clave)) cortes.set(clave, [mallar(fs, [-0.66, 0.78, -0.17], [0.66, 1.46, 0.19], 0.0125), mallar(fp, [-0.26, 0.05, -0.16], [0.26, 1.05, 0.16], 0.0125)]);
+  const clave = JSON.stringify([!!h, !!o.falda, gr]); if (!cortes.has(clave)) cortes.set(clave, [mallar(fs, [-0.66, 0.78, -0.17 * gr], [0.66, 1.46, 0.19 * gr], 0.0125), mallar(fp, [-0.26 * gr, 0.05, -0.16 * gr], [0.26 * gr, 1.05, 0.16 * gr], 0.0125)]);
   const [gs, gp] = cortes.get(clave).map(g => g.clone()); vestir(gs, HU, ps, tela, raiz); vestir(gp, HU, pp, panta, raiz);
   const cuelloRopa = M(new THREE.TorusGeometry(h ? 0.062 : 0.053, 0.013, 10, 26), tela); cuelloRopa.rotation.x = PI / 2 + 0.10; cuelloRopa.scale.y = 0.9; cuelloRopa.position.set(0, 0.478, 0.004); torso.add(cuelloRopa);
+  if (o.capucha && !o.bufanda) { const c = M(new THREE.TorusGeometry(0.078, 0.030, 12, 28), tela); c.scale.set(1.05, 1.0, 1.15); c.rotation.x = PI / 2 + 0.42; c.position.set(0, 0.452, -0.028); torso.add(c); }
   if (o.bufanda) { const m = mat(o.bufanda, { rim: 0.5, ruido: 0.15 }); for (const [y, r] of [[0.478, 0.074], [0.505, 0.066]]) { const b = M(new THREE.TorusGeometry(r, 0.026, 12, 28), m); b.rotation.set(PI / 2 + 0.16, 0.05, 0); b.position.y = y; torso.add(b); } const c = M(new THREE.CapsuleGeometry(0.030, 0.22, 4, 12), m); c.scale.z = 0.42; c.position.set(0.048, 0.35, 0.118); c.rotation.x = -0.05; torso.add(c); }
   raiz.scale.setScalar(o.alto);
   const cel = new THREE.Group(); { const c = M(new THREE.BoxGeometry(0.070, 0.145, 0.009), mat('#14161B', { rim: 0.5 })); const p = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.134), new THREE.MeshBasicMaterial({ color: '#BFD8FF' })); p.position.z = 0.0052; cel.add(c, p); cel.userData.p = p; cel.position.set(0, -0.085, 0.03); cel.rotation.set(-2.5, 0, 0); cel.visible = false; brazos[1].mun.add(cel); }
@@ -136,7 +146,7 @@ export const POSES = {
   apoyado_en: { gI: -0.6, gD: -0.6, alto: 0.50, pI: -1.50, pD: -1.44, rI: 1.42, rD: 1.55, pzI: 0.05, pzD: 0.07, tz: 0.13, nz: 0.36, nx: 0.12, bI: -0.62, bD: -0.6, cI: 0.75, cD: 0.8, byI: -0.2, byD: -0.3 },
   brazo_encima: { gI: -1.0, gD: -0.4, alto: 0.50, pI: -1.46, pD: -1.50, rI: 1.36, rD: 1.50, pzI: 0.10, pzD: 0.06, tx: -0.03, tz: -0.05, nz: -0.14, bD: -0.55, cD: 0.7, byD: -0.2, bI: -0.35, bzI: 1.18, cI: 0.75, byI: -0.75 },
   abraza: { gI: -1.45, gD: -1.45, tx: 0.10, nx: 0.16, nz: 0.26, bI: -1.32, bD: -1.12, byI: -0.50, byD: -0.55, cI: 0.85, cD: 1.05, bzI: 0.10, bzD: 0.05, pzI: 0.02, pzD: 0.04 },
-  abraza_alto: { gI: -1.5, gD: -1.5, tx: 0.07, nx: 0.30, nz: -0.22, bI: -0.98, bD: -0.86, byI: -0.62, byD: -0.62, cI: 1.02, cD: 1.18, bzI: 0.16, bzD: 0.14, pzI: 0.05, pzD: 0.05 },
+  abraza_alto: { gI: -1.5, gD: -1.5, tx: 0.07, nx: 0.24, nz: 0.22, bI: -0.98, bD: -0.86, byI: -0.62, byD: -0.62, cI: 1.02, cD: 1.18, bzI: 0.16, bzD: 0.14, pzI: 0.05, pzD: 0.05 },
   celular: { gI: -0.1, gD: -0.55, tx: 0.05, nx: 0.40, bD: -0.62, cD: 1.42, byD: -0.35, bI: -0.05, cI: 0.25, pzI: 0.03, pzD: 0.05 },
   sentado_celular: { gI: -0.5, gD: -0.5, alto: 0.50, pI: -1.50, pD: -1.44, rI: 1.42, rD: 1.55, pzI: 0.05, pzD: 0.07, tx: 0.20, nx: 0.38, bD: -0.72, cD: 1.35, byD: -0.35, bI: -0.62, cI: 0.75, byI: -0.2 },
   cruzado: { gI: -1.3, gD: -1.25, tx: -0.02, nx: 0.05, bI: -0.62, bD: -0.70, byI: -0.72, byD: -0.72, cI: 1.55, cD: 1.45, pD: -0.10, rD: 0.14, pzD: 0.06, cz: 0.04 },

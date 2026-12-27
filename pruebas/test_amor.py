@@ -205,6 +205,31 @@ class Mundos(Base):
 
 
 class Parejas(Base):
+    def test_las_parejas_cambian_de_un_video_a_otro(self):
+        elenco = []
+        for i in range(24):
+            tipo = list(amor.PAREJAS)[i % 4]
+            edad = amor.elegir_edad("la taza que nadie usa", tipo, elenco)
+            previas = [g for _, _, g in elenco][-6:]
+            g = mundos.pareja(tipo, f"video {i}", edad, previas)
+            for p in previas:
+                self.assertGreaterEqual(mundos.distancia(g, p), 8)
+            elenco.append((tipo, edad, g))
+        self.assertEqual({(t, e) for t, e, _ in elenco}, {(t, e) for t in amor.PAREJAS for e in mundos.EDADES})
+        gente = [p for _, _, g in elenco for p in g.values()]
+        self.assertGreaterEqual(len({p["piel"] for p in gente}), 7)
+        self.assertGreaterEqual(len({p["cuerpo"] for p in gente}), 4)
+
+    def test_la_edad_la_dice_la_idea_y_la_voz_la_sigue(self):
+        from story import voz
+        self.assertEqual(amor.elegir_edad("dos abuelos y una banca", "dos_hombres", []), "mayor")
+        self.assertEqual(amor.elegir_edad("veinte años de casados", "mujer_y_hombre", []), "maduro")
+        for tipo, (yo, ex, _, _) in amor.PAREJAS.items():
+            for edad in mundos.EDADES:
+                a, b = amor._voz(yo, edad), amor._voz(ex, edad)
+                self.assertNotEqual(voz.REPARTO[a][0], voz.REPARTO[b][0])
+                self.assertEqual(edad == "joven", "joven" in a)
+
     def test_la_idea_manda(self):
         self.assertEqual(amor.elegir("dos hombres y una sola almohada")[0], "dos_hombres")
         self.assertEqual(amor.elegir("ella y su novia escogieron ese sillón")[0], "dos_mujeres")
